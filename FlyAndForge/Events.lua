@@ -2,6 +2,7 @@
 -- Module interne ns.Events ; l'API publique est posée sur ns.F (voir SPEC_V2 §5).
 -- Appelé par le ticker de Core : Events:Update(now, dt) avec now = GetTime().
 local ADDON, ns = ...
+local L = ns.L
 local F = ns.F
 local Ev = {}
 ns.Events = Ev
@@ -161,7 +162,7 @@ end
 local function StartCast()
     local M = D().BOSS_MECH or EMPTY
     local list = M.casts or EMPTY
-    local pick = list[random(1, math.max(1, #list))] or { name = "Incantation", icon = "Interface\\Icons\\Spell_Fire_FlameBolt" }
+    local pick = list[random(1, math.max(1, #list))] or { name = L["Incantation"], icon = "Interface\\Icons\\Spell_Fire_FlameBolt" }
     local now = Now()
     cast = { name = pick.name, icon = pick.icon, start = now, endTime = now + (M.castTime or 4) }
     castIn = nil
@@ -314,8 +315,8 @@ end
 
 function F:CatchRare(instId)
     local db = self.db
-    if not db then return false, "Pas encore chargé." end
-    if not rare or rare.id ~= instId or Now() >= rare.expires then return false, "Trop tard !" end
+    if not db then return false, L["Pas encore chargé."] end
+    if not rare or rare.id ~= instId or Now() >= rare.expires then return false, L["Trop tard !"] end
     local inst = rare
     rare = nil
     ScheduleRare()
@@ -324,26 +325,28 @@ function F:CatchRare(instId)
     local reward = def.reward or EMPTY
     local name = self:Label("rare", def) or def.name or "?"
     local Fmt = Econ().Format
-    local text, gold = name .. " t'échappe des mains.", 0
+    local text, gold = L["%s t'échappe des mains."]:format(name), 0
 
     if reward.type == "gold" then
         local gpsMult = self:GetMults()
         gold = Econ().RareGold(db, reward, gpsMult, self:GetEffects())
         Econ().AddGold(db, gold)
-        text = string.format("%s : +%s po !", name, Fmt(gold))
+        text = L["%s : +%s po !"]:format(name, Fmt(gold))
     elseif reward.type == "frenzy" or reward.type == "clickFrenzy" then
         local kind = reward.type == "frenzy" and "gps" or "click"
         local _, icon = self:Label("rare", def)
         local dur = reward.duration or 10
         AddBuff({ id = "rare:" .. tostring(def.id), name = name, icon = icon, kind = kind,
             mult = reward.mult or 2, duration = dur })
-        text = string.format("%s : %s ×%s pendant %d s !", name,
-            kind == "gps" and "production" or "clics", Fmt(reward.mult or 2), dur)
+        local fmt = kind == "gps" and L["%s : production ×%s pendant %d s !"] or L["%s : clics ×%s pendant %d s !"]
+        text = fmt:format(name, Fmt(reward.mult or 2), dur)
     elseif reward.type == "loot" then
         local item = ForceLoot(reward.rarityMin)
         if item then
             self:AddItem(item, "rare")
-            text = string.format("%s lâche : %s", name, item.name or "un objet")
+            local Loot = ns.Loot
+            local iname = (Loot and Loot.ItemName and Loot.ItemName(item)) or item.name or L["un objet"]
+            text = L["%s lâche : %s"]:format(name, iname)
         end
     end
 
@@ -409,11 +412,11 @@ end
 
 function F:CastSpell(id)
     local db = self.db
-    if not db then return false, "Pas encore chargé." end
+    if not db then return false, L["Pas encore chargé."] end
     local def = Econ().SpellDef(id)
-    if not def then return false, "Sort inconnu." end
-    if not Econ().SpellUnlocked(db, id) then return false, "Pas encore débloqué." end
-    if self:GetSpellCooldown(id) > 0 then return false, "Pas encore prêt." end
+    if not def then return false, L["Sort inconnu."] end
+    if not Econ().SpellUnlocked(db, id) then return false, L["Pas encore débloqué."] end
+    if self:GetSpellCooldown(id) > 0 then return false, L["Pas encore prêt."] end
 
     local eff = self:GetEffects()
     local name, icon = self:Label("spell", def)
@@ -431,7 +434,7 @@ function F:CastSpell(id)
         Econ().AddGold(db, gold)
         self:Fire("GOLD_CHANGED", db.gold)
     else
-        return false, "Sort inconnu."
+        return false, L["Sort inconnu."]
     end
 
     db.spellReady[id] = time() + (def.cooldown or 0) * (eff.spellCd or 1)
@@ -456,12 +459,12 @@ function F:DebugSpawn(what, arg)
     if not self.db then return end
     if what == "rare" then
         rare = nil
-        if not SpawnRare() then self:Print("aucun rare dans Data.RARES.") end
+        if not SpawnRare() then self:Print(L["aucun rare dans Data.RARES."]) end
     elseif what == "weak" then
         ShowWeak()
     elseif what == "cast" then
         if not VsBoss() then
-            return self:Print("les incantations n'arrivent que contre un boss : défie-le d'abord (/ff boss).")
+            return self:Print(L["les incantations n'arrivent que contre un boss : défie-le d'abord (/ff boss)."])
         end
         if cast then EndCast(false, false) end
         StartCast()
@@ -476,7 +479,7 @@ function F:DebugSpawn(what, arg)
                 if not self.db.collection[kind][def.id] then pool[#pool + 1] = { kind = kind, def = def } end
             end
         end
-        if #pool == 0 then return self:Print("collection complète (ou Data.COLLECTIONS absent).") end
+        if #pool == 0 then return self:Print(L["collection complète (ou Data.COLLECTIONS absent)."]) end
         local pick = pool[random(1, #pool)]
         self.db.collection[pick.kind][pick.def.id] = true
         self:InvalidateEffects()
@@ -486,8 +489,8 @@ function F:DebugSpawn(what, arg)
         if not ok then self:Print(reason) end
     elseif what == "loot" then
         local item = ForceLoot(2)
-        if item then self:AddItem(item, "test") else self:Print("Loot.lua indisponible.") end
+        if item then self:AddItem(item, "test") else self:Print(L["Loot.lua indisponible."]) end
     else
-        self:Print("usage : /ff test rare | weak | cast | loot | boss | mythique | collection")
+        self:Print(L["usage : /ff test rare | weak | cast | loot | boss | mythique | collection"])
     end
 end

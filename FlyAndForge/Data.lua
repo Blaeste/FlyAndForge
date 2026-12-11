@@ -350,6 +350,7 @@
 --   (elle repart même largement en avance sur la courbe).
 ---------------------------------------------------------------------------
 local ADDON, ns = ...
+local L = ns.L   -- V8 : utilisé seulement par D.Localize (à ADDON_LOADED), jamais au chargement
 
 local function I(name) return "Interface\\Icons\\" .. name end
 
@@ -1497,4 +1498,49 @@ for class, perks in pairs(RESOURCE_PERK_NAMES) do
         skin.names = skin.names or {}
         for id, name in pairs(perks) do skin.names["upgrade:" .. id] = { name = name } end
     end
+end
+
+---------------------------------------------------------------------------
+-- V8 : traduction en place des textes affichés (SPEC_V8 §3, Codeur 3)
+-- Appelée une fois par Core à ADDON_LOADED, après ns.SetLanguage. En français : ne fait rien.
+-- En anglais : remplace chaque champ affiché par L[valeur] (clé = texte français d'origine,
+-- traductions dans Locales\enUS_Data.lua). Liste BLANCHE de champs : les ids, type, stat, branch,
+-- target, talent, relic, source, kind, bossId, anim, style, building, rareId, icônes, couleurs et
+-- clés de tables ne sont jamais touchés. Les noms de sorts de SPEC_SPELLS / CLASS_SPELLS ne sont
+-- que des replis d'affichage (l'UI ne s'en sert pour aucune comparaison avec l'API).
+---------------------------------------------------------------------------
+local LOC_FIELDS = { name = true, desc = true, noun = true, suffix = true, label = true, hint = true, where = true }
+local LOC_LISTS = { tierNames = true, suffixes = true }
+local LOC_SKIP = { theme = true, color = true }   -- palettes de couleurs : rien à traduire
+local localized = false
+
+function D.Localize()
+    if localized or ns.lang ~= "en" then return end
+    localized = true
+    local tr = L or ns.L
+    if not tr then return end
+    if ns.Loot and ns.Loot.Localize then ns.Loot.Localize() end   -- libellés de rareté et de stats
+    local seen = {}
+    local function walk(t)
+        if seen[t] then return end   -- tables partagées (MANA) : traduites une seule fois
+        seen[t] = true
+        for k, v in pairs(t) do
+            local tv = type(v)
+            if tv == "string" then
+                if LOC_FIELDS[k] then t[k] = tr[v] end
+            elseif tv == "table" and not LOC_SKIP[k] then
+                if LOC_LISTS[k] then
+                    if not seen[v] then
+                        seen[v] = true
+                        for i, txt in ipairs(v) do
+                            if type(txt) == "string" then v[i] = tr[txt] end
+                        end
+                    end
+                else
+                    walk(v)
+                end
+            end
+        end
+    end
+    walk(D)
 end

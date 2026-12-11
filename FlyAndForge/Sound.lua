@@ -6,6 +6,7 @@
 -- Volume : WoW n'a pas de volume par son. On choisit le CANAL (settings.soundChannel) et le joueur
 -- règle le volume de ce canal dans Système > Son. Les CVars de volume ne sont JAMAIS modifiées ici.
 local ADDON, ns = ...
+local L = ns.L
 local S = {}
 ns.Sound = S
 
@@ -211,7 +212,7 @@ local function PlayList(list, channel)
         elseif type(c) == "table" and c.file then
             if PlaySoundFile then
                 local ok, willPlay = pcall(PlaySoundFile, c.file, channel)
-                if ok and willPlay ~= false then return "fichier " .. c.file end
+                if ok and willPlay ~= false then return L["fichier %s"]:format(tostring(c.file)) end
             end
         end
     end
@@ -260,12 +261,12 @@ end
 -- /ff test son : joue chaque son à la suite (toutes les 0,7 s) avec son nom dans le chat (ignore les filtres)
 function S:Test()
     local ch = self:ChannelInfo()
-    Say(string.format("test des bruitages : %d sons, un toutes les 0,7 s, sur le canal « %s ».", #ORDER, ch.label))
+    Say(L["test des bruitages : %d sons, un toutes les 0,7 s, sur le canal « %s »."]:format(#ORDER, L[ch.label]))
     for i, key in ipairs(ORDER) do
         C_Timer.After((i - 1) * 0.7, function()
             local used = S:Play(key, true)
-            Say(string.format("%d/%d  |cffffff00%s|r  (%s)", i, #ORDER, SOUNDS[key].label,
-                used or "|cffff6666aucun son disponible|r"))
+            Say(string.format("%d/%d  |cffffff00%s|r  (%s)", i, #ORDER, L[SOUNDS[key].label],
+                used or L["|cffff6666aucun son disponible|r"]))
         end)
     end
 end
@@ -273,14 +274,14 @@ end
 -- résumé lisible de l'état (pour /ff son)
 function S:Describe()
     local st = self:Settings()
-    if not st then return "pas encore chargé." end
+    if not st then return L["pas encore chargé."] end
     local lvl = Find(S.LEVELS, "id", st.soundLevel) or S.LEVELS[1]
     local cats = {}
     for _, c in ipairs(S.CATS) do
-        cats[#cats + 1] = (st.soundCats[c.id] ~= false and "|cff66ff66" or "|cffff6666") .. c.label .. "|r"
+        cats[#cats + 1] = (st.soundCats[c.id] ~= false and "|cff66ff66" or "|cffff6666") .. L[c.label] .. "|r"
     end
-    return string.format("bruitages %s  ·  niveau |cffffff00%s|r  ·  canal |cffffff00%s|r\n  catégories : %s",
-        st.soundMuted and "|cffff6666coupés|r" or "|cff66ff66actifs|r", lvl.label, self:ChannelInfo().label,
+    return L["bruitages %s  ·  niveau |cffffff00%s|r  ·  canal |cffffff00%s|r\n  catégories : %s"]:format(
+        st.soundMuted and L["|cffff6666coupés|r"] or L["|cff66ff66actifs|r"], L[lvl.label], L[self:ChannelInfo().label],
         table.concat(cats, ", "))
 end
 

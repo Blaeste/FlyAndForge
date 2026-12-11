@@ -1,6 +1,8 @@
 -- Fly & Forge : génération et description du butin. Fichier PUR : aucune API WoW
 -- (math.random est du Lua standard ; on peut passer son propre rng pour les tests).
 local ADDON, ns = ...
+-- V8 : textes traduits via ns.L (Locale.lua). Repli identité si Loot.lua est chargé seul (tests hors jeu).
+local L = ns.L or setmetatable({}, { __index = function(_, k) return k end })
 local Loot = {}
 ns.Loot = Loot
 
@@ -30,17 +32,37 @@ local SCORE_WEIGHT = { gps = 1, click = 0.6, boss = 0.4, rare = 0.5, regen = 0.3
 -- et la régénération ou l'or des mobs « valent » moins par point que la production
 local STAT_SCALE = { crit = 0.5, regen = 3, mobGold = 1.5 }
 
-local function L() return (ns.Data and ns.Data.LOOT) or {} end
+local function LD() return (ns.Data and ns.Data.LOOT) or {} end
 
-local function pick(list, rng)
+-- -> élément, index (un seul appel à rng, comme avant la V8)
+local function pickIdx(list, rng)
     if not list or #list == 0 then return nil end
-    return list[floor(rng() * #list) + 1] or list[#list]
+    local i = floor(rng() * #list) + 1
+    if list[i] == nil then i = #list end
+    return list[i], i
+end
+local function pick(list, rng) return (pickIdx(list, rng)) end
+
+-- V8 : copie des noms FRANÇAIS du butin, prise au chargement de Loot.lua (Data.lua est chargé avant et
+-- D.Localize ne traduit qu'à ADDON_LOADED). item.name reste ainsi en français quelle que soit la langue :
+-- les SavedVariables ne dépendent pas de la langue. Les noms affichés viennent de Loot.ItemName.
+local FR = { names = {}, suffixes = {}, legend = {}, noun = {}, slot = {}, set = {} }
+do
+    local loot = (ns.Data and ns.Data.LOOT) or {}
+    for slotId, list in pairs(loot.names or {}) do
+        FR.names[slotId] = {}
+        for i, b in ipairs(list) do FR.names[slotId][i] = b.name end
+    end
+    for i, sfx in ipairs(loot.suffixes or {}) do FR.suffixes[i] = sfx end
+    for slotId, lg in pairs(loot.legendaries or {}) do FR.legend[slotId] = lg.name end
+    for _, sl in ipairs(loot.slots or {}) do FR.noun[sl.id], FR.slot[sl.id] = sl.noun or sl.name, sl.name end
+    for _, st in ipairs(loot.sets or {}) do FR.set[st.id] = st.suffix or st.name end
 end
 
 local function round3(x) return floor(x * 1000 + 0.5) / 1000 end
 
 local function slotDef(id)
-    for _, s in ipairs(L().slots or {}) do if s.id == id then return s end end
+    for _, s in ipairs(LD().slots or {}) do if s.id == id then return s end end
 end
 
 local function bossOrder(bossDef)
@@ -55,7 +77,7 @@ end
 local function rollRarity(rng, rarityMin, rarityMod)
     rarityMin = rarityMin or 2
     rarityMod = (type(rarityMod) == "number" and rarityMod > 0) and rarityMod or 1
-    local weights, total = L().rarityWeights or { [2] = 1 }, 0
+    local weights, total = LD().rarityWeights or { [2] = 1 }, 0
     local function w(r) return (weights[r] or 0) * rarityMod ^ (r - 2) end
     for r = rarityMin, 5 do total = total + w(r) end
     if total <= 0 then return math.min(5, max(2, rarityMin)) end
@@ -67,9 +89,15 @@ local function rollRarity(rng, rarityMin, rarityMod)
     return 5
 end
 
+-- séparateur décimal : virgule en français, point en anglais (V8)
+local function decSep(s)
+    if ns.lang == "en" then return s end
+    return (s:gsub("%.", ","))
+end
+
 local function percent(v)
-    local s = format("%.1f", (v or 0) * 100):gsub("%.0$", ""):gsub("%.", ",")
-    return s
+    local s = format("%.1f", (v or 0) * 100):gsub("%.0$", "")
+    return decSep(s)
 end
 
 ---------------------------------------------------------------------------
@@ -78,7 +106,7 @@ end
 local function Make(db, bossDef, tier, rarityMin, rng, rarityMod, setChanceMult)
     rng = rng or math.random
     tier = tier or 0
-    local loot = L()
+    local loot = LD()
     local rarity = rollRarity(rng, rarityMin, rarityMod)
     local slot = pick(loot.slots, rng) or { id = "trinket", name = "Bijou", stats = { "gps" } }
 
@@ -108,15 +136,25 @@ local function Make(db, bossDef, tier, rarityMin, rng, rarityMod, setChanceMult)
     end
 
     -- nom et icône : légendaire dédié, sinon nom de base (+ suffixe pour vert et bleu)
-    local base = pick(loot.names and loot.names[slot.id], rng) or { name = slot.name, icon = "Interface\\Icons\\INV_Misc_QuestionMark" }
-    local name, icon = base.name, base.icon
+    -- V8 : champs neutres nameIdx / sufIdx / legend (index dans Data, jamais réordonnés) ; name = nom FR
+    local base, nameIdx = pickIdx(loot.names and loot.names[slot.id], rng)
+    if not base then
+        base, nameIdx = { name = slot.name, icon = "Interface\\Icons\\INV_Misc_QuestionMark" }, nil
+    end
+    local frBase = (nameIdx and FR.names[slot.id] and FR.names[slot.id][nameIdx])
+        or (not nameIdx and FR.slot[slot.id]) or base.name
+    local name, icon = frBase, base.icon
     local legend = loot.legendaries and loot.legendaries[slot.id]
+    local sufIdx, isLegend
     if set then
-        name = (slot.noun or slot.name) .. " " .. (set.suffix or set.name)
+        name = (FR.noun[slot.id] or slot.noun or slot.name) .. " " .. (FR.set[set.id] or set.suffix or set.name)
     elseif rarity == 5 and legend then
-        name, icon = legend.name, legend.icon or icon
+        name, icon = FR.legend[slot.id] or legend.name, legend.icon or icon
+        isLegend = true
     elseif rarity <= 3 and loot.suffixes and #loot.suffixes > 0 then
-        name = name .. " " .. pick(loot.suffixes, rng)
+        local sfx
+        sfx, sufIdx = pickIdx(loot.suffixes, rng)
+        name = name .. " " .. (FR.suffixes[sufIdx] or sfx)
     end
 
     -- puissance : la 1re stat de l'emplacement reçoit tout, les suivantes la moitié (±15 %)
@@ -136,6 +174,7 @@ local function Make(db, bossDef, tier, rarityMin, rng, rarityMod, setChanceMult)
         uid = uid, name = name, icon = icon, slot = slot.id, rarity = rarity,
         ilvl = 20 + bossOrder(bossDef) * 5 + tier * 60 + (rarity - 2) * 8 + floor(rng() * 5),
         stats = stats, set = set and set.id or nil,
+        nameIdx = nameIdx, sufIdx = sufIdx, legend = isLegend,
     }
 end
 
@@ -144,7 +183,7 @@ end
 -- tirage de rareté décalé par y (> 1 = meilleur).
 function Loot.Roll(db, bossDef, tier, rng, rarityMin, lootMods)
     rng = rng or math.random
-    local chance, rarityMod = L().dropChance or 0, 1
+    local chance, rarityMod = LD().dropChance or 0, 1
     if type(lootMods) == "table" then
         chance = chance * (tonumber(lootMods.chance) or 1)
         rarityMod = tonumber(lootMods.rarity) or 1
@@ -170,7 +209,7 @@ function Loot.Score(item)
 end
 
 function Loot.SellValue(db, item, eff)
-    local secs = ((L().sellGpsSeconds or {})[item and item.rarity or 2]) or 30
+    local secs = ((LD().sellGpsSeconds or {})[item and item.rarity or 2]) or 30
     local gps = 0
     if db and ns.Econ and ns.Econ.GPS then
         local ok, v = pcall(ns.Econ.GPS, db, 1, eff)
@@ -190,12 +229,46 @@ function Loot.SlotName(slotId)
     return s and s.name or slotId or "?"
 end
 
+-- V8 : nom affiché d'un objet, recomposé dans la langue active à partir des champs neutres et de Data
+-- (déjà traduite par D.Localize). Pièce de set : nom de pièce + suffixe du set ; légendaire dédié ;
+-- nom de base (+ suffixe). Ancien objet sans champs neutres : item.name tel qu'il a été sauvegardé.
+function Loot.ItemName(item)
+    if type(item) ~= "table" then return "?" end
+    local loot = LD()
+    if item.set then
+        local slot, set = slotDef(item.slot), Loot.SetDef(item.set)
+        if slot and set then return L["%s %s"]:format(slot.noun or slot.name, set.suffix or set.name) end
+    elseif item.legend then
+        local lg = loot.legendaries and loot.legendaries[item.slot]
+        if lg and lg.name then return lg.name end
+    elseif item.nameIdx then
+        local list = loot.names and loot.names[item.slot]
+        local base = list and list[item.nameIdx]
+        if base and base.name then
+            local sfx = item.sufIdx and loot.suffixes and loot.suffixes[item.sufIdx]
+            if sfx then return L["%s %s"]:format(base.name, sfx) end
+            return base.name
+        end
+    end
+    return item.name or "?"
+end
+
+-- V8 : appelée par D.Localize (une seule fois, en anglais) : libellés de rareté et de stats traduits en
+-- place (Panels lit Loot.RARITY[r].label et Loot.STATS[i].label).
+local localized = false
+function Loot.Localize()
+    if localized or ns.lang ~= "en" then return end
+    localized = true
+    for _, c in pairs(RARITY) do c.label = L[c.label] end
+    for _, st in ipairs(Loot.STATS) do st.label = L[st.label] end
+end
+
 ---------------------------------------------------------------------------
 -- Sets (V4 bis)
 ---------------------------------------------------------------------------
 function Loot.SetDef(id)
     if not id then return nil end
-    for _, s in ipairs(L().sets or {}) do if s.id == id then return s end end
+    for _, s in ipairs(LD().sets or {}) do if s.id == id then return s end end
 end
 
 -- { [setId] = nombre de pièces équipées }
@@ -231,38 +304,47 @@ function Loot.SetBonuses(equipped)
 end
 
 -- Texte court d'un effet (rang 1) : « +10 % de production », « +4 de régénération »...
-local BONUS_NAME = { taxi = "en griffon", mount = "en monture", queue = "en file d'attente" }
+-- V8 : un gabarit traduit par cas (pas de morceaux de phrase concaténés)
+local BONUS_TEXT = {
+    taxi  = "+%s au multiplicateur en griffon",
+    mount = "+%s au multiplicateur en monture",
+    queue = "+%s au multiplicateur en file d'attente",
+    craft = "+%s au multiplicateur en artisanat",
+    fish  = "+%s au multiplicateur à la pêche",
+}
 local function dec(n)
     if n == floor(n) then return tostring(floor(n)) end
-    local s = format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""):gsub("%.", ",")
-    return s
+    local s = format("%.2f", n):gsub("0+$", ""):gsub("%.$", "")
+    return decSep(s)
 end
 function Loot.EffectText(e)
     if type(e) ~= "table" then return "?" end
-    local function pm(m) return "+" .. percent((m or 1) - 1) .. " %" end
+    local function pm(m) return percent((m or 1) - 1) end
     local t = e.type
-    if t == "gps" then return pm(e.mult) .. " de production"
-    elseif t == "click" then return pm(e.mult) .. " au clic"
-    elseif t == "boss" then return pm(e.mult) .. " de dégâts aux ennemis"
-    elseif t == "weak" then return pm(e.mult) .. " au point faible"
-    elseif t == "rare" then return pm(e.reward) .. " aux rares" .. (e.freq and ", plus fréquents" or "")
-    elseif t == "mobGold" then return pm(e.mult) .. " d'or des mobs"
-    elseif t == "bossTimer" then return "+" .. dec(e.add or 0) .. " s au chrono des boss"
-    elseif t == "bonus" then return "+" .. dec(e.add or 0) .. " au multiplicateur " .. (BONUS_NAME[e.target] or "")
+    if t == "gps" then return L["+%s %% de production"]:format(pm(e.mult))
+    elseif t == "click" then return L["+%s %% au clic"]:format(pm(e.mult))
+    elseif t == "boss" then return L["+%s %% de dégâts aux ennemis"]:format(pm(e.mult))
+    elseif t == "weak" then return L["+%s %% au point faible"]:format(pm(e.mult))
+    elseif t == "rare" then
+        return (e.freq and L["+%s %% aux rares, plus fréquents"] or L["+%s %% aux rares"]):format(pm(e.reward))
+    elseif t == "mobGold" then return L["+%s %% d'or des mobs"]:format(pm(e.mult))
+    elseif t == "bossTimer" then return L["+%s s au chrono des boss"]:format(dec(e.add or 0))
+    elseif t == "bonus" then return L[BONUS_TEXT[e.target] or "+%s au multiplicateur"]:format(dec(e.add or 0))
     elseif t == "offline" then
-        return format("hors-ligne +%s %%, +%s h", percent(e.rate or 0), dec(e.capHours or 0))
-    elseif t == "spell" then return format("recharge des sorts %s %%", percent((e.cdMult or 1) - 1))
-    elseif t == "loot" then return pm(e.chance) .. " de butin" .. ((e.rarity or 1) > 1 and ", meilleure rareté" or "")
+        return L["hors-ligne +%s %%, +%s h"]:format(percent(e.rate or 0), dec(e.capHours or 0))
+    elseif t == "spell" then return L["recharge des sorts %s %%"]:format(percent((e.cdMult or 1) - 1))
+    elseif t == "loot" then
+        return ((e.rarity or 1) > 1 and L["+%s %% de butin, meilleure rareté"] or L["+%s %% de butin"]):format(pm(e.chance))
     elseif t == "crit" then
         local p = {}
-        if e.chance then p[#p + 1] = "+" .. percent(e.chance) .. " % de critique" end
-        if e.mult then p[#p + 1] = "critiques +" .. dec(e.mult) .. "×" end
+        if e.chance then p[#p + 1] = L["+%s %% de critique"]:format(percent(e.chance)) end
+        if e.mult then p[#p + 1] = L["critiques +%s×"]:format(dec(e.mult)) end
         return table.concat(p, ", ")
     elseif t == "resource" then
         local p = {}
-        if e.max then p[#p + 1] = "+" .. dec(e.max) .. " de ressource max" end
-        if e.regen then p[#p + 1] = "+" .. dec(e.regen) .. " de régénération/s" end
-        if e.cost then p[#p + 1] = "coût du clic " .. percent(e.cost - 1) .. " %" end
+        if e.max then p[#p + 1] = L["+%s de ressource max"]:format(dec(e.max)) end
+        if e.regen then p[#p + 1] = L["+%s de régénération/s"]:format(dec(e.regen)) end
+        if e.cost then p[#p + 1] = L["coût du clic %s %%"]:format(percent(e.cost - 1)) end
         return table.concat(p, ", ")
     end
     return "?"
@@ -275,14 +357,14 @@ function Loot.Describe(item, equipped)
     local r, g, b = Loot.RarityColor(item.rarity)
     local c = RARITY[item.rarity] or RARITY[2]
     local lines = {
-        { item.name or "?", r, g, b },
-        { format("Niveau d'objet %d", item.ilvl or 0), 1, 0.82, 0 },
-        { Loot.SlotName(item.slot) .. " - " .. c.label, 1, 1, 1 },
+        { Loot.ItemName(item), r, g, b },
+        { L["Niveau d'objet %d"]:format(item.ilvl or 0), 1, 0.82, 0 },
+        { format("%s - %s", Loot.SlotName(item.slot), c.label), 1, 1, 1 },
     }
     for _, s in ipairs(Loot.STATS) do
         local v = item.stats and item.stats[s.key]
         if v and v ~= 0 then
-            lines[#lines + 1] = { format("+%s %% %s", percent(v), s.label), 0.12, 1, 0 }
+            lines[#lines + 1] = { L["+%s %% %s"]:format(percent(v), s.label), 0.12, 1, 0 }
         end
     end
     local set = Loot.SetDef(item.set)
@@ -293,7 +375,7 @@ function Loot.Describe(item, equipped)
         for _, n in ipairs(thresholds(set)) do
             local active = count and count >= n
             local col = active and { 0.12, 1, 0 } or { 0.5, 0.5, 0.5 }
-            lines[#lines + 1] = { format("(%d) Bonus : %s", n, Loot.EffectText(set.bonus[n])), col[1], col[2], col[3] }
+            lines[#lines + 1] = { L["(%d) Bonus : %s"]:format(n, Loot.EffectText(set.bonus[n])), col[1], col[2], col[3] }
         end
     end
     return lines
@@ -306,7 +388,7 @@ function Loot.Compare(item, other)
         local d = ((item and item.stats and item.stats[s.key]) or 0) - ((other and other.stats and other.stats[s.key]) or 0)
         if math.abs(d) >= 0.0005 then
             local good = d > 0
-            out[#out + 1] = { format("%s%s %% %s", good and "+" or "-", percent(math.abs(d)), s.label),
+            out[#out + 1] = { L["%s%s %% %s"]:format(good and "+" or "-", percent(math.abs(d)), s.label),
                 good and 0.12 or 1, good and 1 or 0.3, good and 0 or 0.3 }
         end
     end

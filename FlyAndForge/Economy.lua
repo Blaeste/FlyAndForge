@@ -2,6 +2,8 @@
 -- Toutes les fonctions lisent ns.Data AU MOMENT DE L'APPEL (jamais au chargement du fichier).
 -- V2 : le paramètre `eff` (Econ.Effects) est toujours optionnel ; s'il manque, il est recalculé.
 local ADDON, ns = ...
+-- V8 : textes traduits au moment de l'appel ; repli identité si Locale.lua n'est pas chargé (tests hors jeu)
+local L = ns.L or setmetatable({}, { __index = function(_, k) return k end })
 local Econ = {}
 ns.Econ = Econ
 
@@ -671,7 +673,7 @@ function Econ.CurrentEnemy(db, eff)
         local mobs = zoneDef and type(zoneDef.mobs) == "table" and zoneDef.mobs or EMPTY
         local pick = #mobs > 0 and mobs[floor(num(db.mobKills, 0)) % #mobs + 1] or EMPTY
         e.kind, e.def = "mob", pick
-        e.name = pick.name or "Monstre"
+        e.name = pick.name or L["Monstre"]
         e.icon = pick.icon or "Interface\\Icons\\INV_Misc_QuestionMark"
         e.level = MobLevel(db)
         e.maxHP = Econ.MobHP(e.level, Econ.NGLevel(db))
@@ -951,14 +953,14 @@ end
 
 function Econ.CanLearnTalent(db, id)
     local def = Econ.TalentDef(id)
-    if not def then return false, "Talent inconnu." end
-    if rankOf(db, id) >= num(def.maxRank, 1) then return false, "Rang maximum atteint." end
+    if not def then return false, L["Talent inconnu."] end
+    if rankOf(db, id) >= num(def.maxRank, 1) then return false, L["Rang maximum atteint."] end
     local req = def.req
     if type(req) == "table" and req.talent and rankOf(db, req.talent) < num(req.rank, 1) then
         local rdef = Econ.TalentDef(req.talent)
-        return false, format("Requiert %s (rang %d).", rdef and rdef.name or req.talent, num(req.rank, 1))
+        return false, L["Requiert %s (rang %d)."]:format(rdef and rdef.name or req.talent, num(req.rank, 1))
     end
-    if Econ.AvailableShards(db) < num(def.cost, 1) then return false, "Pas assez d'Éclats des Titans." end
+    if Econ.AvailableShards(db) < num(def.cost, 1) then return false, L["Pas assez d'Éclats des Titans."] end
     return true
 end
 
@@ -1154,11 +1156,11 @@ end
 
 function Econ.LearnParagon(db, id)
     local def = Econ.ParagonDef(id)
-    if not def then return false, "Nœud de Parangon inconnu." end
-    if not Econ.TalentsMaxed(db) then return false, "Termine l'arbre de talents pour débloquer le Parangon." end
+    if not def then return false, L["Nœud de Parangon inconnu."] end
+    if not Econ.TalentsMaxed(db) then return false, L["Termine l'arbre de talents pour débloquer le Parangon."] end
     local rank = num(db.paragon and db.paragon[id], 0)
     local cost = Econ.ParagonCost(id, rank)
-    if Econ.AvailableShards(db) < cost then return false, "Pas assez d'Éclats des Titans." end
+    if Econ.AvailableShards(db) < cost then return false, L["Pas assez d'Éclats des Titans."] end
     db.paragon = db.paragon or {}
     db.paragon[id] = rank + 1
     db.shardsSpent = num(db.shardsSpent, 0) + cost
@@ -1199,9 +1201,9 @@ Econ.ResetRun = ResetRun
 -- Ascension --------------------------------------------------------------
 function Econ.CanAscend(db)
     local A = D().ASCENSION or EMPTY
-    if db.mythic and db.mythic.run then return false, "Termine d'abord ta clé mythique." end
+    if db.mythic and db.mythic.run then return false, L["Termine d'abord ta clé mythique."] end
     if num(db.shards, 0) >= num(A.minShards, 60) or Econ.TalentsMaxed(db) then return true end
-    return false, string.format("Il faut %d Éclats des Titans ou l'arbre de talents complet.", num(A.minShards, 60))
+    return false, L["Il faut %d Éclats des Titans ou l'arbre de talents complet."]:format(num(A.minShards, 60))
 end
 
 -- floor((shards / shardDiv) ^ exp) × eff.relicsMult (arrondi à l'inférieur)
@@ -1244,16 +1246,16 @@ end
 
 function Econ.CanLearnRelic(db, id)
     local def = Econ.RelicDef(id)
-    if not def then return false, "Relique inconnue." end
+    if not def then return false, L["Relique inconnue."] end
     local rank = num(db.relicTree and db.relicTree[id], 0)
-    if rank >= num(def.maxRank, 1) then return false, "Rang maximum atteint." end
+    if rank >= num(def.maxRank, 1) then return false, L["Rang maximum atteint."] end
     local req = def.req
     local reqId = type(req) == "table" and (req.relic or req.talent)
     if reqId and num(db.relicTree and db.relicTree[reqId], 0) < num(req.rank, 1) then
         local rdef = Econ.RelicDef(reqId)
-        return false, string.format("Requiert %s (rang %d).", rdef and rdef.name or reqId, num(req.rank, 1))
+        return false, L["Requiert %s (rang %d)."]:format(rdef and rdef.name or reqId, num(req.rank, 1))
     end
-    if Econ.AvailableRelics(db) < Econ.RelicCost(id, rank) then return false, "Pas assez de Reliques des Titans." end
+    if Econ.AvailableRelics(db) < Econ.RelicCost(id, rank) then return false, L["Pas assez de Reliques des Titans."] end
     return true
 end
 
@@ -1434,7 +1436,7 @@ function Econ.EndMythic(db, elapsed, eff)
     if run.test then   -- course d'essai : clé, record et compteurs inchangés, aucune récompense
         RestoreRun(db, run)
         return 0, { gold = 0, items = 0, tier = rewards.tier, timed = rewards.timed, test = true,
-            label = "Course d'essai" }, run
+            label = L["Course d'essai"] }, run
     end
     local my = db.mythic
     my.runs = num(my.runs, 0) + 1
@@ -1485,7 +1487,7 @@ local function MythicEnemy(db, eff)
         local mobs = type(dungeon.mobs) == "table" and dungeon.mobs or EMPTY
         local pick = #mobs > 0 and mobs[run.mobsDone % #mobs + 1] or EMPTY
         e.kind, e.def = "mob", pick
-        e.name = pick.name or "Monstre"
+        e.name = pick.name or L["Monstre"]
         e.icon = pick.icon or "Interface\\Icons\\INV_Misc_QuestionMark"
         e.maxHP = Econ.MythicMobHP(run.key, run.affixes, run.baseZone, run.ng)
         e.reward = e.maxHP * num((D().MOB or EMPTY).goldFactor, 0.1) * num(eff.mobGoldMult, 1)
@@ -1616,14 +1618,21 @@ function Econ.BestBuilding(db, eff)
 end
 
 ---------------------------------------------------------------------------
--- Affichage des nombres (format français : virgule décimale)
+-- Affichage des nombres (français : virgule décimale ; anglais (V8) : point décimal)
 ---------------------------------------------------------------------------
--- K = mille, M = million, Md = milliard, B = billion (10^12), Bd = billiard (10^15)
-local SUFFIXES = {
+-- FR : K = mille, M = million, Md = milliard, B = billion (10^12), Bd = billiard (10^15)
+-- EN : K = thousand, M = million, B = billion (10^9), T = trillion (10^12), Qa = quadrillion (10^15)
+local SUFFIXES_FR = {
     { 1e3, "K" }, { 1e6, "M" }, { 1e9, "Md" }, { 1e12, "B" }, { 1e15, "Bd" },
 }
+local SUFFIXES_EN = {
+    { 1e3, "K" }, { 1e6, "M" }, { 1e9, "B" }, { 1e12, "T" }, { 1e15, "Qa" },
+}
 
-local function comma(s) return (s:gsub("%.", ",")) end
+local function comma(s)
+    if ns.lang == "en" then return s end
+    return (s:gsub("%.", ","))
+end
 
 -- 3 chiffres significatifs : "1,23" / "45,6" / "123"
 local function sig3(v)
@@ -1653,6 +1662,7 @@ function Econ.Format(n)
         end
         return format("%d", floor(n))
     end
+    local SUFFIXES = ns.lang == "en" and SUFFIXES_EN or SUFFIXES_FR
     for i = #SUFFIXES, 1, -1 do
         local base, suffix = SUFFIXES[i][1], SUFFIXES[i][2]
         if n >= base then

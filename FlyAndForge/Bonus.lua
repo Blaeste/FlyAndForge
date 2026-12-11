@@ -24,7 +24,7 @@ local CRAFT_SPELLS = { [13262] = true, [31252] = true, [51005] = true }
 local FISH_SPELLS = { [7620] = true, [7731] = true, [7732] = true, [18248] = true, [33095] = true,
     [51294] = true, [88868] = true, [110410] = true, [131474] = true, [131476] = true, [131490] = true,
     [158743] = true }
-local FISH_NAMES = { ["Pêche"] = true, ["Fishing"] = true }
+local FISH_NAMES = { ["Pêche"] = true, ["Fishing"] = true }   -- i18n: ignore (noms renvoyés par l'API)
 
 -- statuts de GetLFGMode qui veulent dire « en attente » (pas « déjà dans le donjon »)
 local LFG_WAITING = { queued = true, rolecheck = true, proposal = true, suspended = true }
@@ -293,66 +293,66 @@ end
 
 -- "nom() = résultats" ou "nom : absente" / "nom : erreur ..."
 local function Report(label, fn, ...)
-    if type(fn) ~= "function" then return Out(label .. " : |cffff6666absente|r") end
+    if type(fn) ~= "function" then return Out(label .. " : |cffff6666absente|r") end   -- i18n: ignore
     local function emit(ok, ...)
-        if not ok then return Out(label .. " : |cffff6666erreur|r " .. show((...))) end
+        if not ok then return Out(label .. " : |cffff6666erreur|r " .. show((...))) end   -- i18n: ignore
         local n = select("#", ...)           -- compte aussi les nil, contrairement à #
         local parts = {}
         for i = 1, n do parts[i] = show((select(i, ...))) end
-        Out(label .. " = " .. (n > 0 and table.concat(parts, ", ") or "(rien)"))
+        Out(label .. " = " .. (n > 0 and table.concat(parts, ", ") or "(rien)"))   -- i18n: ignore
     end
     emit(pcall(fn, ...))
 end
 
 function B:Debug()
-    Out("|cffffff00--- Détection des bonus ---|r")
-    Report("UnitOnTaxi(player)", UnitOnTaxi, "player")
-    Report("IsMounted()", IsMounted)
-    Report("GetUnitSpeed(player)", GetUnitSpeed, "player")
-    Report("C_PlayerInfo.GetGlidingInfo()", C_PlayerInfo and C_PlayerInfo.GetGlidingInfo)
+    Out("|cffffff00--- Détection des bonus ---|r")   -- i18n: ignore
+    Report("UnitOnTaxi(player)", UnitOnTaxi, "player")   -- i18n: ignore
+    Report("IsMounted()", IsMounted)   -- i18n: ignore
+    Report("GetUnitSpeed(player)", GetUnitSpeed, "player")   -- i18n: ignore
+    Report("C_PlayerInfo.GetGlidingInfo()", C_PlayerInfo and C_PlayerInfo.GetGlidingInfo)   -- i18n: ignore
     local n = lfgCategoryCount()
-    for cat = 1, n do Report("GetLFGMode(" .. cat .. ")", GetLFGMode, cat) end
-    for cat = 1, n do Report("GetLFGQueueStats(" .. cat .. ") [1-3]", GetLFGQueueStats and function(c)
+    for cat = 1, n do Report("GetLFGMode(" .. cat .. ")", GetLFGMode, cat) end   -- i18n: ignore
+    for cat = 1, n do Report("GetLFGQueueStats(" .. cat .. ") [1-3]", GetLFGQueueStats and function(c)   -- i18n: ignore
         local a, b, c2 = GetLFGQueueStats(c)
         return a, b, c2
     end, cat) end
-    Report("GetMaxBattlefieldID()", GetMaxBattlefieldID)
+    Report("GetMaxBattlefieldID()", GetMaxBattlefieldID)   -- i18n: ignore
     local max = 3
     if GetMaxBattlefieldID then
         local ok, v = pcall(GetMaxBattlefieldID)
         if ok and type(v) == "number" then max = v end
     end
-    for i = 1, max do Report("GetBattlefieldStatus(" .. i .. ") [1]", GetBattlefieldStatus and function(x)
+    for i = 1, max do Report("GetBattlefieldStatus(" .. i .. ") [1]", GetBattlefieldStatus and function(x)   -- i18n: ignore
         return (GetBattlefieldStatus(x))
     end, i) end
     local L = C_LFGList
-    Report("C_LFGList.HasActiveEntryInfo()", L and L.HasActiveEntryInfo)
-    Report("C_LFGList.GetApplications() #", L and L.GetApplications and function()
+    Report("C_LFGList.HasActiveEntryInfo()", L and L.HasActiveEntryInfo)   -- i18n: ignore
+    Report("C_LFGList.GetApplications() #", L and L.GetApplications and function()   -- i18n: ignore
         return #(L.GetApplications() or {})
     end)
-    Out(string.format("Détections : taxi=%s monture=%s (grâce %ds) LFG=%s BG=%s | rechercheGroupe=%s (ne compte pas)",
+    Out(string.format("Détections : taxi=%s monture=%s (grâce %ds) LFG=%s BG=%s | rechercheGroupe=%s (ne compte pas)",   -- i18n: ignore
         show(DetectTaxi()), show(DetectMount(DetectTaxi())), MOUNT_GRACE,
         show(DetectLFG()), show(DetectBattlefield()), show(InfoLFGList())))
     -- V7.5 : artisanat et pêche
-    Report("UnitCastingInfo(player) [nom, métier, sort]", UnitCastingInfo and function()
+    Report("UnitCastingInfo(player) [nom, métier, sort]", UnitCastingInfo and function()   -- i18n: ignore
         local n, _, _, _, _, tr, _, _, id = UnitCastingInfo("player")
         return n, tr, id
     end)
-    Report("UnitChannelInfo(player) [nom, métier, sort]", UnitChannelInfo and function()
+    Report("UnitChannelInfo(player) [nom, métier, sort]", UnitChannelInfo and function()   -- i18n: ignore
         local n, _, _, _, _, tr, _, id = UnitChannelInfo("player")
         return n, tr, id
     end)
     local cNow, fNow = CastNow()
     local t = now()
-    Out(string.format("Artisanat : fenêtre de métier=%s (événement=%s) maintenant=%s, actif=%s (grâce %ds, dernier il y a %s s)",
+    Out(string.format("Artisanat : fenêtre de métier=%s (événement=%s) maintenant=%s, actif=%s (grâce %ds, dernier il y a %s s)",   -- i18n: ignore
         show(TradeWindowOpen()), show(tradeOpen), show(cNow), show(t - lastCraft <= CAST_GRACE), CAST_GRACE,
         lastCraft > 0 and string.format("%.1f", t - lastCraft) or "-"))
-    Out(string.format("Pêche : maintenant=%s, actif=%s (dernier lancer il y a %s s)",
+    Out(string.format("Pêche : maintenant=%s, actif=%s (dernier lancer il y a %s s)",   -- i18n: ignore
         show(fNow), show(t - lastFish <= CAST_GRACE), lastFish > 0 and string.format("%.1f", t - lastFish) or "-"))
     local keys = {}
     for k in pairs(active) do keys[#keys + 1] = k end
     table.sort(keys)
-    Out(string.format("Actifs : %s ; multiplicateur ×%s",
+    Out(string.format("Actifs : %s ; multiplicateur ×%s",   -- i18n: ignore
         #keys > 0 and table.concat(keys, ", ") or "aucun", show(mult)))
 end
 

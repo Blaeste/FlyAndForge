@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  WoW Forever private server · modern client (Interface 16001) · <b>alpha 0.7.5</b> · interface currently in French, English planned
+  WoW Forever private server · modern client (Interface 16001) · <b>alpha 0.8.0</b> · English and French
 </p>
 
 ![Fly & Forge](gallery/01-garrison.png)
@@ -31,7 +31,7 @@ Fly & Forge turns the dead time of an MMO into progress. Buy buildings that mint
 
 ## Installation
 
-1. Download `FlyAndForge-0.7.5-alpha.zip` from the [Releases](../../releases) page.
+1. Download `FlyAndForge-0.8.0-alpha.zip` from the [Releases](../../releases) page.
 2. Close WoW completely.
 3. Extract the `FlyAndForge` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
    You should get `...\Interface\AddOns\FlyAndForge\FlyAndForge.toc` (not a doubled `FlyAndForge\FlyAndForge` folder).
@@ -50,16 +50,17 @@ Fly & Forge turns the dead time of an MMO into progress. Buy buildings that mint
 | `/ff combat` | Hide the window in combat (toggle) |
 | `/ff boss` | Challenge the zone boss (after 100 mobs) |
 | `/ff autoboss` | Start the boss automatically at the 100th mob (toggle) |
-| `/ff mythique` | Start your mythic key, or show the current run |
+| `/ff mythic` | Start your mythic key, or show the current run |
 | `/ff abandon` | Abandon the mythic run (key -1) |
 | `/ff auto` | Toggle auto-buy (needs the Tireless Workers relic) |
-| `/ff titre` | Choose your displayed title |
+| `/ff title` | Choose your displayed title |
 | `/ff mute` or `/ffmute` | Mute or unmute all sound effects |
-| `/ff son` | Sound status and options |
+| `/ff sound` | Sound status and options |
 | `/ff skin auto/alliance/horde/neutral` | Window skin |
-| `/ff taille 0.8 … 1.2` | Window scale |
-| `/ff style wow/moderne` | Visual style (after `/reload`) |
+| `/ff scale 0.8 … 1.2` | Window scale |
+| `/ff style wow/modern` | Visual style (after `/reload`) |
 | `/ff log` | Local progress log (`on`, `off`, `clear confirm`) |
+| `/ff lang auto/fr/en` | Interface language (applied after `/reload`) |
 | `/ff reset confirm` | Erase all progress (settings are kept) |
 
 ## Alpha status

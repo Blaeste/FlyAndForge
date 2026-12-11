@@ -2,6 +2,7 @@
 -- (seule exception autorisée par la SPEC : CooldownFrameTemplate pour le balayage des sorts).
 -- Uniquement des textures couleur (SetColorTexture) et des icônes du jeu.
 local ADDON, ns = ...
+local L = ns.L
 local UI = {}
 ns.UI = UI
 local Kit = {}
@@ -123,6 +124,7 @@ Kit.C = C
 UI.C = C
 
 -- Badges de bonus (ordre d'affichage). Icônes WoW, pas d'emoji. (utilisé aussi par Minimap.lua)
+-- label gardé en français (chargement du fichier) : traduit à l'affichage avec L[info.label]
 UI.BONUS_INFO = {
     { key = "taxi",  label = "Vent arrière", icon = "Interface\\Icons\\Ability_Mount_Gryphon_01",  color = { 0.35, 0.75, 1.00 } },
     { key = "mount", label = "Monture",      icon = "Interface\\Icons\\Ability_Mount_RidingHorse", color = { 0.30, 0.85, 0.54 } },
@@ -150,13 +152,17 @@ local function hex(c)
     return string.format("|cff%02x%02x%02x", f(c[1] * 255 + 0.5), f(c[2] * 255 + 0.5), f(c[3] * 255 + 0.5))
 end
 
+-- séparateur décimal : virgule en français, point en anglais
+local function Comma(s)
+    if ns.lang == "en" then return s end
+    return (s:gsub("%.", ","))
+end
+
 -- Nombre « joli » : décimales à la française pour les petites valeurs, sinon Econ.Format
 local function Num(n)
     n = n or 0
     if n < 100 and n ~= math.floor(n) then
-        local s = string.format(n < 1 and "%.2f" or "%.1f", n)
-        s = s:gsub("%.", ",")
-        return s
+        return Comma(string.format(n < 1 and "%.2f" or "%.1f", n))
     end
     return ns.Econ.Format(math.floor(n))
 end
@@ -164,18 +170,18 @@ end
 local function Mult(m)
     m = m or 1
     if m == math.floor(m) then return tostring(m) end
-    local s = string.format("%.2f", m):gsub("0+$", ""):gsub("%.$", ""):gsub("%.", ",")
-    return s
+    local s = string.format("%.2f", m):gsub("0+$", ""):gsub("%.$", "")
+    return Comma(s)
 end
 
 local function Duration(sec)
     sec = math.floor(sec or 0)
     if sec >= 3600 then
-        return string.format("%d h %02d", math.floor(sec / 3600), math.floor((sec % 3600) / 60))
+        return L["%d h %02d"]:format(math.floor(sec / 3600), math.floor((sec % 3600) / 60))
     elseif sec >= 60 then
-        return string.format("%d min", math.floor(sec / 60))
+        return L["%d min"]:format(math.floor(sec / 60))
     end
-    return "moins d'une minute"
+    return L["moins d'une minute"]
 end
 
 -- 75 -> "1:15" ; 9 -> "9 s"
@@ -184,7 +190,12 @@ local function Clock(sec)
     if sec >= 60 then
         return string.format("%d:%02d", math.floor(sec / 60), math.floor(sec % 60))
     end
-    return string.format("%d s", math.ceil(sec))
+    return L["%d s"]:format(math.ceil(sec))
+end
+
+-- secondes avec une décimale : « 2,5 s » / « 2.5s »
+local function Secs1(sec)
+    return L["%s s"]:format(Comma(string.format("%.1f", sec or 0)))
 end
 
 UI.Num, UI.Mult = Num, Mult
@@ -956,6 +967,7 @@ local TAB_ICONS = {
 local ICON_TAB_W = 30
 
 -- UI:RegisterTab(id, label, build, refresh, order, icon)  -- icon : chemin Interface\Icons\... (facultatif)
+-- label : texte français (appelé au chargement de Panels.lua), traduit à l'affichage avec L[t.label]
 function UI:RegisterTab(id, label, build, refresh, order, icon)
     if not id then return end
     local t = tabs[id]
@@ -1005,9 +1017,9 @@ function UI:LayoutTabs()
     local need = 0
     for _, t in ipairs(tabOrder) do
         if not t.button then
-            local b = IsWow() and WowTab(bar, TABBAR_H + 2, t.label)
+            local b = IsWow() and WowTab(bar, TABBAR_H + 2, L[t.label])
             if not b then
-                b = Button(bar, 60, TABBAR_H, t.label)
+                b = Button(bar, 60, TABBAR_H, L[t.label])
                 b:GetFontString():SetFont(BFONT, IsWow() and 10 or 11, "")
             end
             b.tabIcon = b:CreateTexture(nil, "ARTWORK")
@@ -1018,20 +1030,20 @@ function UI:LayoutTabs()
             b.tabIcon:Hide()
             b:SetScript("OnClick", function()
                 if t.locked then
-                    UI:Toast(t.lockReason or (t.label .. " : pas encore disponible."), t.icon, C.muted, 2.5)
+                    UI:Toast(t.lockReason or L["%s : pas encore disponible."]:format(L[t.label]), t.icon, C.muted, 2.5)
                     return
                 end
                 UI:SelectTab(t.id)
             end)
             b:HookScript("OnEnter", function(s)
-                local lines = { t.label }
-                if t.locked then lines[2] = { t.lockReason or "Pas encore disponible.", 1, 0.4, 0.35 } end
+                local lines = { L[t.label] }
+                if t.locked then lines[2] = { t.lockReason or L["Pas encore disponible."], 1, 0.4, 0.35 } end
                 Tooltip(s, lines)
             end)
             b:HookScript("OnLeave", function() GameTooltip:Hide() end)
             t.button = b
         end
-        t.button:SetText(t.label)
+        t.button:SetText(L[t.label])
         t.labelW = math.max(54, (t.button:GetFontString():GetStringWidth() or 40) + 18)
         need = need + t.labelW + 3
     end
@@ -1045,7 +1057,7 @@ function UI:LayoutTabs()
             b.tabIcon:Show()
             b:SetWidth(ICON_TAB_W)
         else
-            b:SetText(t.label)
+            b:SetText(L[t.label])
             b.tabIcon:Hide()
             b:SetWidth(t.labelW)
         end
@@ -1067,7 +1079,7 @@ function UI:UpdateAutoLocks()
         local need = ns.Data.MYTHIC and ns.Data.MYTHIC.unlockZone or 20
         local db = DB()
         local have = db and db.counters and db.counters.maxZone or 0
-        reason = string.format("Atteins la zone %d pour débloquer les donjons mythiques (record : zone %d).", need, have)
+        reason = L["Atteins la zone %d pour débloquer les donjons mythiques (record : zone %d)."]:format(need, have)
     end
     self:SetTabLocked("mythic", not m.unlocked, reason, true)
 end
@@ -1215,7 +1227,7 @@ function UI:BuildHeader(f)
     tbtn:SetScript("OnDragStart", function() f:StartMoving() end)
     tbtn:SetScript("OnDragStop", function() f:StopMovingOrSizing(); UI:SaveGeometry() end)
     tbtn:SetScript("OnClick", function() UI:OpenTitlePicker() end)
-    tbtn:SetScript("OnEnter", function(s) Tooltip(s, { "Titre", { "Clic : choisir un titre parmi ceux débloqués.", 1, 1, 1 } }) end)
+    tbtn:SetScript("OnEnter", function(s) Tooltip(s, { L["Titre"], { L["Clic : choisir un titre parmi ceux débloqués."], 1, 1, 1 } }) end)
     tbtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- effet « glow » des titres prestigieux : léger pulse d'alpha du sous-titre
     local glow = CreateFrame("Frame", nil, header)
@@ -1243,12 +1255,12 @@ function UI:BuildHeader(f)
     ng:EnableMouse(true)
     ng:SetScript("OnEnter", function(s)
         local info = s.info or {}
-        local lines = { info.level and info.level > 0 and ("Nouvelle partie +" .. info.level) or "Difficulté normale" }
+        local lines = { info.level and info.level > 0 and L["Nouvelle partie +%d"]:format(info.level) or L["Difficulté normale"] }
         if info.level and info.level > 0 then
-            lines[2] = { string.format("PV des ennemis ×%s, des ennemis mythiques ×%s.", Num(info.hpMult or 1), Num(info.mythicMult or 1)), 1, 1, 1 }
-            lines[3] = { "Monte de 1 à chaque Faveur des Titans ; revient à 0 à l'Ascension.", 0.7, 0.7, 0.7 }
+            lines[2] = { L["PV des ennemis ×%s, des ennemis mythiques ×%s."]:format(Num(info.hpMult or 1), Num(info.mythicMult or 1)), 1, 1, 1 }
+            lines[3] = { L["Monte de 1 à chaque Faveur des Titans ; revient à 0 à l'Ascension."], 0.7, 0.7, 0.7 }
         else
-            lines[2] = { "Chaque Faveur des Titans fait passer en NG+1, NG+2… (ennemis bien plus résistants).", 0.7, 0.7, 0.7 }
+            lines[2] = { L["Chaque Faveur des Titans fait passer en NG+1, NG+2… (ennemis bien plus résistants)."], 0.7, 0.7, 0.7 }
         end
         Tooltip(s, lines)
     end)
@@ -1272,7 +1284,7 @@ function UI:BuildHeader(f)
         mount.pulse = Pulse(mount, 0.6, 1, 1.12, 0.5)
         mount:SetScript("OnEnter", function(s)
             if s.def then
-                Tooltip(s, { s.def.name or "Monture", { s.boosting and "Bonus de voyage actif !" or "Monture active", 0.7, 0.7, 0.7 } })
+                Tooltip(s, { s.def.name or L["Monture"], { s.boosting and L["Bonus de voyage actif !"] or L["Monture active"], 0.7, 0.7, 0.7 } })
             end
         end)
         mount:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1338,10 +1350,10 @@ function UI:BuildHeader(f)
         local S = ns.Sound
         local muted = S and S.IsMuted and S:IsMuted()
         Tooltip(s, {
-            "Bruitages",
-            { muted and "Coupés" or "Actifs", muted and 1 or 0.3, muted and 0.33 or 0.85, muted and 0.33 or 0.54 },
-            { "Clic gauche : couper / remettre", 0.8, 0.8, 0.8 },
-            { "Clic droit : réglages (son, taille de la fenêtre)", 0.8, 0.8, 0.8 },
+            L["Bruitages"],
+            { muted and L["Coupés"] or L["Actifs"], muted and 1 or 0.3, muted and 0.33 or 0.85, muted and 0.33 or 0.54 },
+            { L["Clic gauche : couper / remettre"], 0.8, 0.8, 0.8 },
+            { L["Clic droit : réglages (son, taille de la fenêtre)"], 0.8, 0.8, 0.8 },
         })
     end)
     spk:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1391,7 +1403,7 @@ function UI:BuildPills(f)
     self.noBonus = Text(bar, 9, "muted")
     self.noBonus:SetPoint("LEFT", 2, 0)
     self.noBonus:SetWidth(W - M * 2)
-    self.noBonus:SetText("Aucun bonus : griffon, monture, file, artisanat ou pêche pour accélérer.")
+    self.noBonus:SetText(L["Aucun bonus : griffon, monture, file, artisanat ou pêche pour accélérer."])
     self.badges = {}
     for _, info in ipairs(UI.BONUS_INFO) do
         local b = NewPill(bar, info.color or C.green)
@@ -1482,10 +1494,10 @@ local function UnlockText(db, unlock)
     if not unlock then return nil end
     if unlock.bossKillsTotal then
         local have = ns.Econ.Stat and ns.Econ.Stat(db, "bossKillsTotal") or 0
-        return string.format("Se débloque après %d boss vaincus (%d/%d).", unlock.bossKillsTotal,
+        return L["Se débloque après %d boss vaincus (%d/%d)."]:format(unlock.bossKillsTotal,
             math.min(have, unlock.bossKillsTotal), unlock.bossKillsTotal)
     end
-    return "Pas encore débloqué."
+    return L["Pas encore débloqué."]
 end
 
 function UI:SpellTooltip(s)
@@ -1499,24 +1511,24 @@ function UI:SpellTooltip(s)
     local kind = def.kind
     local good = { 0.6, 0.9, 0.6 }
     if kind == "gps" then
-        lines[#lines + 1] = { string.format("Production ×%s pendant %s.", Mult(def.mult), Clock((def.duration or 0) * durMult)), good[1], good[2], good[3] }
+        lines[#lines + 1] = { L["Production ×%s pendant %s."]:format(Mult(def.mult), Clock((def.duration or 0) * durMult)), good[1], good[2], good[3] }
     elseif kind == "click" then
-        lines[#lines + 1] = { string.format("Clic ×%s pendant %s.", Mult(def.mult), Clock((def.duration or 0) * durMult)), good[1], good[2], good[3] }
+        lines[#lines + 1] = { L["Clic ×%s pendant %s."]:format(Mult(def.mult), Clock((def.duration or 0) * durMult)), good[1], good[2], good[3] }
     elseif kind == "autoclick" then
-        lines[#lines + 1] = { string.format("%s clics par seconde pendant %s.", Num(def.cps or 0), Clock((def.duration or 0) * durMult)), good[1], good[2], good[3] }
+        lines[#lines + 1] = { L["%s clics par seconde pendant %s."]:format(Num(def.cps or 0), Clock((def.duration or 0) * durMult)), good[1], good[2], good[3] }
     elseif kind == "instant" then
-        lines[#lines + 1] = { string.format("Rapporte %s de production immédiatement.", Duration(def.gpsSeconds or 0)), good[1], good[2], good[3] }
+        lines[#lines + 1] = { L["Rapporte %s de production immédiatement."]:format(Duration(def.gpsSeconds or 0)), good[1], good[2], good[3] }
     end
-    lines[#lines + 1] = { "Recharge : " .. Clock((def.cooldown or 0) * (eff.spellCd or 1)), 0.7, 0.7, 0.7 }
+    lines[#lines + 1] = { L["Recharge : %s"]:format(Clock((def.cooldown or 0) * (eff.spellCd or 1))), 0.7, 0.7, 0.7 }
     local unlocked = not ns.Econ.SpellUnlocked or ns.Econ.SpellUnlocked(db, def.id)
     if not unlocked then
-        lines[#lines + 1] = { UnlockText(db, def.unlock) or "Verrouillé.", 1, 0.33, 0.33 }
+        lines[#lines + 1] = { UnlockText(db, def.unlock) or L["Verrouillé."], 1, 0.33, 0.33 }
     else
         local rem = ns.F.GetSpellCooldown and ns.F:GetSpellCooldown(def.id) or 0
         if rem and rem > 0 then
-            lines[#lines + 1] = { "Prêt dans " .. Clock(rem), 1, 0.82, 0.35 }
+            lines[#lines + 1] = { L["Prêt dans %s"]:format(Clock(rem)), 1, 0.82, 0.35 }
         else
-            lines[#lines + 1] = { "Prêt ! Clic pour lancer.", 0.3, 0.85, 0.54 }
+            lines[#lines + 1] = { L["Prêt ! Clic pour lancer."], 0.3, 0.85, 0.54 }
         end
     end
     Tooltip(s, lines)
@@ -1616,19 +1628,19 @@ function UI:BuildPlay(f)
     end)
     b:SetScript("OnEnter", function(s)
         local db = DB()
-        local lines = { (s.spell and s.spell.name) or "Attaque" }
+        local lines = { (s.spell and s.spell.name) or L["Attaque"] }
         if db then
             local eff = Eff()
             local _, cm = Mults()
             local cv = ns.Econ.ClickValue(db, cm, eff)
             local bm = ((ns.Data.CLICK and ns.Data.CLICK.bossMult) or 1) * ((eff and eff.bossMult) or 1)
-            lines[#lines + 1] = { string.format("+%s po par clic  ·  %s dégâts", Num(cv), Num(cv * bm)), 1, 1, 1 }
+            lines[#lines + 1] = { L["+%s po par clic  ·  %s dégâts"]:format(Num(cv), Num(cv * bm)), 1, 1, 1 }
         end
         local r = ns.F.GetResource and ns.F:GetResource()
         if r then
-            lines[#lines + 1] = { string.format("Coûte %s %s par clic.", Num(r.cost or 0), ((r.name or "ressource"):gsub("^\195\137", "\195\169"):lower())), 0.8, 0.8, 0.8 }
+            lines[#lines + 1] = { L["Coûte %s %s par clic."]:format(Num(r.cost or 0), ((r.name or L["ressource"]):gsub("^\195\137", "\195\169"):lower())), 0.8, 0.8, 0.8 }
         end
-        lines[#lines + 1] = { "Pendant un boss : vise les points faibles.", 0.56, 0.58, 0.66 }
+        lines[#lines + 1] = { L["Pendant un boss : vise les points faibles."], 0.56, 0.58, 0.66 }
         Tooltip(s, lines)
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1660,7 +1672,7 @@ function UI:BuildPlay(f)
         pet.wig = wig
         pet:EnableMouse(true)
         pet:SetScript("OnEnter", function(s)
-            if s.def then Tooltip(s, { s.def.name or "Mascotte", { "Mascotte active", 0.7, 0.7, 0.7 } }) end
+            if s.def then Tooltip(s, { s.def.name or L["Mascotte"], { L["Mascotte active"], 0.7, 0.7, 0.7 } }) end
         end)
         pet:SetScript("OnLeave", function() GameTooltip:Hide() end)
         pet:Hide()
@@ -1679,11 +1691,11 @@ function UI:BuildPlay(f)
         if not r then return end
         local per = (r.cost and r.cost > 0) and math.floor((r.cur or 0) / r.cost) or 0
         Tooltip(s, {
-            r.name or "Ressource",
+            r.name or L["Ressource"],
             { string.format("%s / %s", Num(r.cur or 0), Num(r.max or 0)), 1, 1, 1 },
-            { string.format("Régénération : %s par seconde", Num(r.regen or 0)), 0.7, 0.7, 0.7 },
-            { string.format("Coût d'un clic : %s (encore %d clics)", Num(r.cost or 0), per), 0.7, 0.7, 0.7 },
-            { "Point faible, Lame-tempête et rares : gratuits.", 0.56, 0.58, 0.66 },
+            { L["Régénération : %s par seconde"]:format(Num(r.regen or 0)), 0.7, 0.7, 0.7 },
+            { L["Coût d'un clic : %s (encore %d clics)"]:format(Num(r.cost or 0), per), 0.7, 0.7, 0.7 },
+            { L["Point faible, Lame-tempête et rares : gratuits."], 0.56, 0.58, 0.66 },
         })
     end)
     res:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1719,10 +1731,9 @@ function UI:BuildPlay(f)
         if untilT then
             local left = untilT - GetTime()
             if left <= 0 then UI:EndExhaust() return end
-            local txt = string.format("%.1f s", left):gsub("%.", ",")
-            res.text:SetText("Épuisé " .. txt)
+            res.text:SetText(L["Épuisé %s"]:format(Secs1(left)))
         else
-            res.text:SetText("Épuisé")
+            res.text:SetText(L["Épuisé"])
         end
     end)
     res.exhaust = ex
@@ -1841,13 +1852,12 @@ function UI:BuildPlay(f)
             if left > 0 then
                 s.text:SetText(Clock(left) .. (tier and ("  " .. tier) or ""))
             else
-                s.text:SetText("Hors délai")
+                s.text:SetText(L["Hors délai"])
             end
         else
             local key = left < 10 and "red" or "gold"
             if s.colorKey ~= key then s:SetColorKey(key) end
-            local txt = string.format("%.1f s", left):gsub("%.", ",")
-            s.text:SetText("Chrono : " .. txt)
+            s.text:SetText(L["Chrono : %s"]:format(Secs1(left)))
         end
     end)
     -- repères des seuils mythiques (+3 / +2) sur la barre, créés une fois
@@ -1877,7 +1887,7 @@ function UI:BuildPlay(f)
         a.tex:SetTexCoord(TC1, TC2, TC1, TC2)
         a:EnableMouse(true)
         a:SetScript("OnEnter", function(s)
-            if s.def then Tooltip(s, { s.def.name or "Affixe", s.def.desc or "" }) end
+            if s.def then Tooltip(s, { s.def.name or L["Affixe"], s.def.desc or "" }) end
         end)
         a:SetScript("OnLeave", function() GameTooltip:Hide() end)
         a:Hide()
@@ -1892,7 +1902,7 @@ function UI:BuildPlay(f)
     Themed(function() cgt:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.45) end)
     chGlow.ag = Pulse(chGlow, 0.2, 0.8, nil, 0.8)
     chGlow:Hide()
-    local ch = Button(p, 10, 15, "Défier le boss", "accent")
+    local ch = Button(p, 10, 15, L["Défier le boss"], "accent")
     ch:GetFontString():SetFont(BFONT, 11, "")
     ch:SetPoint("TOPLEFT", 8, -66)
     ch:SetPoint("RIGHT", p, "RIGHT", -8, 0)
@@ -1905,7 +1915,7 @@ function UI:BuildPlay(f)
         end
     end)
     ch:HookScript("OnEnter", function(s)
-        Tooltip(s, { "Défier le boss", { "Tu as 30 secondes pour le vaincre. En cas d'échec, continue de farmer et réessaie.", 1, 1, 1 } })
+        Tooltip(s, { L["Défier le boss"], { L["Tu as 30 secondes pour le vaincre. En cas d'échec, continue de farmer et réessaie."], 1, 1, 1 } })
     end)
     ch:HookScript("OnLeave", function() GameTooltip:Hide() end)
     ch:Hide()
@@ -1924,7 +1934,7 @@ function UI:BuildPlay(f)
     castBar:SetPoint("LEFT", castIcon, "RIGHT", 3, 0)
     castBar:SetPoint("RIGHT", castRow, "RIGHT", -80, 0)
     castBar.text:SetFont(FONT, 9, "OUTLINE")
-    local intr = Button(castRow, 76, 14, "Interrompre", "danger")
+    local intr = Button(castRow, 76, 14, L["Interrompre"], "danger")
     intr:GetFontString():SetFont(BFONT, 10, "")
     intr:SetPoint("RIGHT")
     intr:SetScript("OnClick", function() ns.F:Interrupt() end)
@@ -1935,8 +1945,7 @@ function UI:BuildPlay(f)
         local start, stop = cast.start or now, cast.endTime or now
         local total = stop - start
         castBar:SetProgress(total > 0 and (now - start) / total or 1)
-        local left = string.format("%.1f s", math.max(0, stop - now)):gsub("%.", ",")
-        castBar.text:SetText((cast.name or "Incantation") .. "  " .. left)
+        castBar.text:SetText((cast.name or L["Incantation"]) .. "  " .. Secs1(math.max(0, stop - now)))
     end)
     castRow.icon, castRow.bar = castIcon, castBar
     self.castRow = castRow
@@ -2019,13 +2028,13 @@ function UI:BuildPlay(f)
         UI.spotHit, UI.spotCrit = nil, nil
         if value and value > 0 then
             local m = (type(crit) == "number" and crit > 2) and (" ×" .. Mult(crit)) or ""
-            UI:FloatText("CRITIQUE" .. m .. " ! +" .. Num(value), ORANGE, 18, UI.frame, "TOPLEFT", s.relX or 0, (s.relY or 0) + 10)
+            UI:FloatText(L["CRITIQUE%s ! +%s"]:format(m, Num(value)), ORANGE, 18, UI.frame, "TOPLEFT", s.relX or 0, (s.relY or 0) + 10)
             UI:AvatarAttack(true)
         end
         s:HideSpot()
         UI:RequestRefresh()
     end)
-    weak:SetScript("OnEnter", function(s) Tooltip(s, { "Point faible !", "Clique vite pour un coup critique." }) end)
+    weak:SetScript("OnEnter", function(s) Tooltip(s, { L["Point faible !"], L["Clique vite pour un coup critique."] }) end)
     weak:SetScript("OnLeave", function() GameTooltip:Hide() end)
     weak:Hide()
     self.weak = weak
@@ -2093,7 +2102,7 @@ function UI:BuildRare(f)
         UI:HideRare()
     end)
     r:SetScript("OnEnter", function(s)
-        if s.inst then Tooltip(s, { s.label or "Rare", "Attrape-le avant qu'il ne s'enfuie !" }) end
+        if s.inst then Tooltip(s, { s.label or L["Rare"], L["Attrape-le avant qu'il ne s'enfuie !"] }) end
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- trajet : bande au milieu de la zone de jeu
@@ -2142,9 +2151,10 @@ end
 local function NextNGLine()
     local p = ns.F and ns.F.GetPrestigeInfo and ns.F:GetPrestigeInfo()
     if type(p) ~= "table" or not p.nextNG then return "" end
-    return string.format("Le prochain cycle sera en NG+%d : PV des ennemis ×%s.", p.nextNG, Num(p.nextHpMult or 1))
+    return L["Le prochain cycle sera en NG+%d : PV des ennemis ×%s."]:format(p.nextNG, Num(p.nextHpMult or 1))
 end
 
+-- textes en français ici (chargement du fichier) ; traduits juste avant StaticPopup_Show (BuildFooter)
 StaticPopupDialogs["FLYANDFORGE_PRESTIGE"] = {
     text = "Implorer la Faveur des Titans ?\n\nTu gagneras %s Éclat(s) des Titans.\n%s\nTon or, tes bâtiments, tes améliorations et ta progression de zone repartiront de zéro.",
     button1 = "Implorer",
@@ -2172,7 +2182,7 @@ function UI:BuildFooter(f)
     glow.ag = Pulse(glow, 0.2, 0.75, nil, 1.0)
     self.prestigeGlow = glow
 
-    local b = Button(foot, 178, FOOT_H - 10, "Faveur des Titans")
+    local b = Button(foot, 178, FOOT_H - 10, L["Faveur des Titans"])
     b:SetPoint("LEFT", 5, 0)
     b:SetFrameLevel(foot:GetFrameLevel() + 3)
     glow:SetPoint("TOPLEFT", b, "TOPLEFT", -2, 2)
@@ -2181,7 +2191,7 @@ function UI:BuildFooter(f)
         local db = DB()
         if not db then return end
         if db.mythic and db.mythic.run then
-            ns.F:Print("Termine d'abord ta clé mythique.")
+            ns.F:Print(L["Termine d'abord ta clé mythique."])
             return
         end
         local gain = ns.Econ.PrestigeShards(db)
@@ -2191,9 +2201,12 @@ function UI:BuildFooter(f)
             if P.logMult then   -- V5 : seuil du 1er éclat avec la formule log
                 minGold = (P.logMinGold or minGold) * 10 ^ ((1 / P.logMult) ^ (1 / (P.logExp or 1)))
             end
-            ns.F:Print("Les Titans t'ignorent encore : gagne au moins " .. Num(minGold) .. " po depuis ta dernière Faveur.")
+            ns.F:Print(L["Les Titans t'ignorent encore : gagne au moins %s po depuis ta dernière Faveur."]:format(Num(minGold)))
             return
         end
+        local dlg = StaticPopupDialogs["FLYANDFORGE_PRESTIGE"]
+        dlg.text = L["Implorer la Faveur des Titans ?\n\nTu gagneras %s Éclat(s) des Titans.\n%s\nTon or, tes bâtiments, tes améliorations et ta progression de zone repartiront de zéro."]
+        dlg.button1, dlg.button2 = L["Implorer"], L["Annuler"]
         StaticPopup_Show("FLYANDFORGE_PRESTIGE", Num(gain), NextNGLine())
     end)
     b:HookScript("OnEnter", function(s)
@@ -2201,16 +2214,16 @@ function UI:BuildFooter(f)
         if not db then return end
         local P = ns.Data.PRESTIGE or {}
         local lines = {
-            "Faveur des Titans",
-            "Recommence à zéro en échange d'Éclats des Titans permanents (bonus de production et talents).",
-            { string.format("Chaque éclat : +%d %% de production.", math.floor((P.shardBonus or 0) * 100 + 0.5)), 0.7, 0.7, 0.7 },
-            { "Éclats gagnables : " .. Num(ns.Econ.PrestigeShards(db)), 1, 1, 1 },
-            { "Or depuis la dernière Faveur : " .. Num(db.totalGold) .. " po", 1, 1, 1 },
+            L["Faveur des Titans"],
+            L["Recommence à zéro en échange d'Éclats des Titans permanents (bonus de production et talents)."],
+            { L["Chaque éclat : +%d %% de production."]:format(math.floor((P.shardBonus or 0) * 100 + 0.5)), 0.7, 0.7, 0.7 },
+            { L["Éclats gagnables : %s"]:format(Num(ns.Econ.PrestigeShards(db))), 1, 1, 1 },
+            { L["Or depuis la dernière Faveur : %s po"]:format(Num(db.totalGold)), 1, 1, 1 },
         }
         local ngLine = NextNGLine()
         if ngLine ~= "" then lines[#lines + 1] = { ngLine, 1, 0.5, 0.25 } end
         if UI.buildingsMaxed then
-            lines[#lines + 1] = { "Ta garnison est au maximum : la Faveur des Titans t'attend.", C.accent[1], C.accent[2], C.accent[3] }
+            lines[#lines + 1] = { L["Ta garnison est au maximum : la Faveur des Titans t'attend."], C.accent[1], C.accent[2], C.accent[3] }
         end
         Tooltip(s, lines)
     end)
@@ -2236,7 +2249,7 @@ function UI:SetPrestigeState(gain)
         -- éclats disponibles, ou garnison au plafond (V7 §4 bis) : bouton mis en avant, lueur
         b:SetStyle("accent")
         fs:SetFont(BFONT, IsWow() and 12 or 13, "")
-        b:SetText("Faveur des Titans" .. (available and ("  " .. hex(C.gold) .. "+" .. Num(gain) .. "|r") or ""))
+        b:SetText(L["Faveur des Titans"] .. (available and ("  " .. hex(C.gold) .. "+" .. Num(gain) .. "|r") or ""))
         self.prestigeGlow:Show()
         self.prestigeGlow.ag:Play()
     else
@@ -2244,7 +2257,7 @@ function UI:SetPrestigeState(gain)
         b:SetBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.35)
         fs:SetFont(BFONT, IsWow() and 11 or 12, "")
         fs:SetTextColor(unpack(C.muted))
-        b:SetText("Faveur des Titans")
+        b:SetText(L["Faveur des Titans"])
         self.prestigeGlow.ag:Stop()
         self.prestigeGlow:Hide()
     end
@@ -2353,7 +2366,7 @@ function UI:BuildGarrison(container)
     sub:SetHeight(SUBTAB_H)
     sub.buttons = {}
     for i, st in ipairs({ { "garrison", "Garnison" }, { "personal", "Personnage" } }) do
-        local b = Button(sub, 96, SUBTAB_H, st[2])
+        local b = Button(sub, 96, SUBTAB_H, L[st[2]])
         b:GetFontString():SetFont(BFONT, 10, "")
         b:SetPoint("LEFT", sub, "LEFT", (i - 1) * 100, 0)
         b:SetScript("OnClick", function()
@@ -2369,7 +2382,7 @@ function UI:BuildGarrison(container)
     self.garrisonSubBar = sub
 
     -- colonne gauche : bâtiments
-    local left = NewColumn(container, "Garnison  ·  or passif")
+    local left = NewColumn(container, L["Garnison  ·  or passif"])
     self.garrisonLeft = left
     local nb = #ns.Data.BUILDINGS
     left.content:SetHeight(math.max(1, nb * ROW_H))
@@ -2391,14 +2404,14 @@ function UI:BuildGarrison(container)
     end
 
     -- colonne droite : améliorations Personnage (Data.PERSONAL, achat via F:BuyPersonal)
-    local right = NewColumn(container, "Personnage  ·  clic, ressource, sorts")
+    local right = NewColumn(container, L["Personnage  ·  clic, ressource, sorts"])
     self.garrisonRight = right
     local pers = (ns.Data and ns.Data.PERSONAL) or {}
     right.content:SetHeight(math.max(1, #pers * ROW_H))
     right.empty = Text(right.card, 10, "muted")
     right.empty:SetPoint("CENTER")
     right.empty:SetJustifyH("CENTER")
-    right.empty:SetText("Améliorations du personnage bientôt disponibles.")
+    right.empty:SetText(L["Améliorations du personnage bientôt disponibles."])
     right.empty:SetShown(#pers == 0)
     self.persRows = right.rows
     for i = 1, #pers do
@@ -2506,10 +2519,10 @@ end
 local function CapText(cap)
     local hint, nextCap = CapStep(cap)
     if not hint then
-        return string.format("Plafond atteint (%d). Les reliques d'Ascension peuvent le relever.", cap or 0)
+        return L["Plafond atteint (%d). Les reliques d'Ascension peuvent le relever."]:format(cap or 0)
     end
-    if nextCap then return string.format("Plafond %d. Pour aller à %d : %s", cap, nextCap, hint) end
-    return string.format("Plafond %d. Pour monter : %s", cap, hint)
+    if nextCap then return L["Plafond %d. Pour aller à %d : %s"]:format(cap, nextCap, hint) end
+    return L["Plafond %d. Pour monter : %s"]:format(cap, hint)
 end
 
 local function TierInfo(def, owned)
@@ -2550,10 +2563,10 @@ function UI:RefreshGarrison()
             local sub
             if r.compact then
                 -- colonne étroite : pas de barre de palier -> la progression passe dans le sous-titre
-                sub = Num(owned > 0 and total or unit) .. " po/s" .. (nextAt and ("  ·  " .. owned .. "/" .. nextAt) or "")
+                sub = L["%s po/s"]:format(Num(owned > 0 and total or unit)) .. (nextAt and ("  ·  " .. owned .. "/" .. nextAt) or "")
             else
-                sub = Num(unit) .. " po/s chacun"
-                if owned > 0 then sub = sub .. "  ·  total " .. Num(total) end
+                sub = L["%s po/s chacun"]:format(Num(unit))
+                if owned > 0 then sub = sub .. L["  ·  total %s"]:format(Num(total)) end
             end
             r.sub:SetText(sub)
             -- progression vers le palier suivant (« 23/25 »)
@@ -2564,11 +2577,11 @@ function UI:RefreshGarrison()
                 r.tierBar.text:SetText(owned .. "/" .. nextAt)
             else
                 r.tierBar:SetProgress(1)
-                r.tierBar.text:SetText("MAX")
+                r.tierBar.text:SetText(L["MAX"])
             end
             if atCap then
                 -- au plafond : « MAX » doré, sans coût ni achat
-                r.cost:SetText("MAX")
+                r.cost:SetText(L["MAX"])
                 r.cost:SetTextColor(unpack(C.gold))
             else
                 r.cost:SetText(Num(Econ.BuildingCost(def.id, owned)) .. " " .. COIN)
@@ -2613,33 +2626,33 @@ local function PersonalBulk(def, level, n)
     return total, k
 end
 
--- effet total au niveau L (rang = niveau : mult^L, add×L), en texte court
-local function EffectBrief(e, L)
-    if type(e) ~= "table" or L <= 0 then return nil end
+-- effet total au niveau lv (rang = niveau : mult^lv, add×lv), en texte court
+local function EffectBrief(e, lv)
+    if type(e) ~= "table" or lv <= 0 then return nil end
     local t = e.type
-    local function M(m) return "×" .. Mult(math.floor(((m or 1) ^ L) * 100 + 0.5) / 100) end
-    local function P(a) return math.floor((a or 0) * L * 100 + 0.5) end
-    if t == "click" then return "Clic " .. M(e.mult)
-    elseif t == "clickGps" then return string.format("+%d %% de la prod. au clic", P(e.add))
-    elseif t == "gps" then return "Production " .. M(e.mult)
-    elseif t == "boss" then return "Dégâts aux boss " .. M(e.mult)
-    elseif t == "weak" then return "Points faibles " .. M(e.mult)
+    local function M(m) return "×" .. Mult(math.floor(((m or 1) ^ lv) * 100 + 0.5) / 100) end
+    local function P(a) return math.floor((a or 0) * lv * 100 + 0.5) end
+    if t == "click" then return L["Clic %s"]:format(M(e.mult))
+    elseif t == "clickGps" then return L["+%d %% de la prod. au clic"]:format(P(e.add))
+    elseif t == "gps" then return L["Production %s"]:format(M(e.mult))
+    elseif t == "boss" then return L["Dégâts aux boss %s"]:format(M(e.mult))
+    elseif t == "weak" then return L["Points faibles %s"]:format(M(e.mult))
     elseif t == "crit" then
         local parts = {}
-        if e.chance then parts[#parts + 1] = string.format("+%d %% de critique", P(e.chance)) end
-        if e.mult then parts[#parts + 1] = string.format("+%s au multiplicateur", Mult(e.mult * L)) end
+        if e.chance then parts[#parts + 1] = L["+%d %% de critique"]:format(P(e.chance)) end
+        if e.mult then parts[#parts + 1] = L["+%s au multiplicateur"]:format(Mult(e.mult * lv)) end
         return table.concat(parts, ", ")
     elseif t == "resource" then
         local parts = {}
-        if e.max then parts[#parts + 1] = "+" .. Num(e.max * L) .. " max" end
-        if e.regen then parts[#parts + 1] = "+" .. Num(e.regen * L) .. "/s" end
-        if e.cost then parts[#parts + 1] = "coût " .. M(e.cost) end
-        return "Ressource " .. table.concat(parts, ", ")
+        if e.max then parts[#parts + 1] = "+" .. Num(e.max * lv) .. " max" end
+        if e.regen then parts[#parts + 1] = "+" .. Num(e.regen * lv) .. "/s" end
+        if e.cost then parts[#parts + 1] = L["coût %s"]:format(M(e.cost)) end
+        return L["Ressource %s"]:format(table.concat(parts, ", "))
     elseif t == "spell" then
         local parts = {}
-        if e.cdMult then parts[#parts + 1] = "recharge " .. M(e.cdMult) end
-        if e.durMult then parts[#parts + 1] = "durée " .. M(e.durMult) end
-        return "Sorts : " .. table.concat(parts, ", ")
+        if e.cdMult then parts[#parts + 1] = L["recharge %s"]:format(M(e.cdMult)) end
+        if e.durMult then parts[#parts + 1] = L["durée %s"]:format(M(e.durMult)) end
+        return L["Sorts : %s"]:format(table.concat(parts, ", "))
     end
     return nil
 end
@@ -2652,36 +2665,36 @@ function UI:RefreshPersonal(db, eff)
     for i, r in ipairs(rows) do
         local def = pers[i]
         if def then
-            local L = PersonalLevel(db, def.id)
-            local atMax = def.maxLevel ~= nil and L >= def.maxLevel
-            local cost = PersonalCost(def, L)
+            local lv = PersonalLevel(db, def.id)
+            local atMax = def.maxLevel ~= nil and lv >= def.maxLevel
+            local cost = PersonalCost(def, lv)
             local ok = atMax or (canBuy and (db.gold or 0) >= cost)
-            r.pid, r.def, r.level, r.atMax = def.id, def, L, atMax
+            r.pid, r.def, r.level, r.atMax = def.id, def, lv, atMax
             r.icon.tex:SetTexture(def.icon or QUESTION)
             r.icon.tex:SetDesaturated(not ok)
             r.icon:SetBorderColor(1, 1, 1, 0.12)
             r.name:SetText(def.name or def.id)
             r.name:SetTextColor(unpack(ok and C.text or C.muted))
-            r.sub:SetText(EffectBrief(def.effect, L) or (L == 0 and (def.desc or "") or ""))
+            r.sub:SetText(EffectBrief(def.effect, lv) or (lv == 0 and (def.desc or "") or ""))
             if def.maxLevel then
-                r.tierBar:SetProgress(L / def.maxLevel)
-                r.tierBar.text:SetText(L .. "/" .. def.maxLevel)
+                r.tierBar:SetProgress(lv / def.maxLevel)
+                r.tierBar.text:SetText(lv .. "/" .. def.maxLevel)
             else
                 r.tierBar:SetProgress(0)
-                r.tierBar.text:SetText("niv. " .. L)
+                r.tierBar.text:SetText(L["niv. %d"]:format(lv))
             end
             if atMax then
-                r.cost:SetText("MAX")
+                r.cost:SetText(L["MAX"])
                 r.cost:SetTextColor(unpack(C.gold))
             elseif not canBuy then
-                r.cost:SetText("bientôt")
+                r.cost:SetText(L["bientôt"])
                 r.cost:SetTextColor(unpack(C.muted))
             else
                 r.cost:SetText(Num(cost) .. " " .. COIN)
                 r.cost:SetTextColor(unpack(ok and C.gold or C.red))
             end
-            r.count:SetText(tostring(L))
-            r.count:SetTextColor(unpack(L > 0 and C.text or C.muted))
+            r.count:SetText(tostring(lv))
+            r.count:SetTextColor(unpack(lv > 0 and C.text or C.muted))
             r:SetAlpha(ok and 1 or 0.6)
             r:Show()
         else
@@ -2694,32 +2707,32 @@ end
 function UI:PersonalTooltip(r)
     local def, db = r.def, DB()
     if not def or not db then return end
-    local L = PersonalLevel(db, def.id)
+    local lv = PersonalLevel(db, def.id)
     GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
     GameTooltip:AddLine(def.name or def.id, unpack(C.gold))
     if def.desc then GameTooltip:AddLine(def.desc, 1, 1, 1, true) end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddDoubleLine("Niveau", def.maxLevel and (L .. " / " .. def.maxLevel) or tostring(L), 0.7, 0.7, 0.7, 1, 1, 1)
-    local now, nxt = EffectBrief(def.effect, L), EffectBrief(def.effect, L + 1)
-    if now then GameTooltip:AddDoubleLine("Effet actuel", now, 0.7, 0.7, 0.7, 0.3, 0.85, 0.54) end
-    local atMax = def.maxLevel ~= nil and L >= def.maxLevel
+    GameTooltip:AddDoubleLine(L["Niveau"], def.maxLevel and (lv .. " / " .. def.maxLevel) or tostring(lv), 0.7, 0.7, 0.7, 1, 1, 1)
+    local now, nxt = EffectBrief(def.effect, lv), EffectBrief(def.effect, lv + 1)
+    if now then GameTooltip:AddDoubleLine(L["Effet actuel"], now, 0.7, 0.7, 0.7, 0.3, 0.85, 0.54) end
+    local atMax = def.maxLevel ~= nil and lv >= def.maxLevel
     if atMax then
-        GameTooltip:AddLine("Niveau maximum atteint.", C.gold[1], C.gold[2], C.gold[3])
+        GameTooltip:AddLine(L["Niveau maximum atteint."], C.gold[1], C.gold[2], C.gold[3])
     else
-        if nxt then GameTooltip:AddDoubleLine("Au niveau suivant", nxt, 0.7, 0.7, 0.7, 1, 1, 1) end
+        if nxt then GameTooltip:AddDoubleLine(L["Au niveau suivant"], nxt, 0.7, 0.7, 0.7, 1, 1, 1) end
         GameTooltip:AddLine(" ")
         local function col(c) if (db.gold or 0) >= c then return 1, 0.82, 0.35 end return 1, 0.33, 0.33 end
-        local c1 = PersonalCost(def, L)
-        local c10, k = PersonalBulk(def, L, 10)
-        GameTooltip:AddDoubleLine("Coût ×1", Num(c1) .. " po", 0.7, 0.7, 0.7, col(c1))
-        GameTooltip:AddDoubleLine(k < 10 and ("Coût ×" .. k .. " (max)") or "Coût ×10", Num(c10) .. " po", 0.7, 0.7, 0.7, col(c10))
+        local c1 = PersonalCost(def, lv)
+        local c10, k = PersonalBulk(def, lv, 10)
+        GameTooltip:AddDoubleLine(L["Coût ×1"], L["%s po"]:format(Num(c1)), 0.7, 0.7, 0.7, col(c1))
+        GameTooltip:AddDoubleLine(k < 10 and L["Coût ×%d (max)"]:format(k) or L["Coût ×10"], L["%s po"]:format(Num(c10)), 0.7, 0.7, 0.7, col(c10))
         if not (ns.F and ns.F.BuyPersonal) then
-            GameTooltip:AddLine("Achat pas encore disponible.", 0.6, 0.6, 0.6)
+            GameTooltip:AddLine(L["Achat pas encore disponible."], 0.6, 0.6, 0.6)
         else
-            GameTooltip:AddLine("Clic : acheter 1 · Maj+clic : acheter 10 · molette : défiler", 0.56, 0.58, 0.66)
+            GameTooltip:AddLine(L["Clic : acheter 1 · Maj+clic : acheter 10 · molette : défiler"], 0.56, 0.58, 0.66)
         end
     end
-    GameTooltip:AddLine("Remis à zéro à la Faveur des Titans.", 0.56, 0.58, 0.66)
+    GameTooltip:AddLine(L["Remis à zéro à la Faveur des Titans."], 0.56, 0.58, 0.66)
     GameTooltip:Show()
 end
 
@@ -2744,37 +2757,37 @@ function UI:RowTooltip(r)
     GameTooltip:AddLine(" ")
     local cap = BuildingCap(db, eff)
     local atCap = cap ~= nil and owned >= cap
-    GameTooltip:AddDoubleLine("Possédés", cap and (owned .. " / " .. cap) or tostring(owned), 0.7, 0.7, 0.7, 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["Possédés"], cap and (owned .. " / " .. cap) or tostring(owned), 0.7, 0.7, 0.7, 1, 1, 1)
     if tIdx > 0 then
-        GameTooltip:AddDoubleLine("Palier", string.format("%s (×%s)", tName or "?", Mult(tMult)), 0.7, 0.7, 0.7, C.class[1], C.class[2], C.class[3])
+        GameTooltip:AddDoubleLine(L["Palier"], string.format("%s (×%s)", tName or "?", Mult(tMult)), 0.7, 0.7, 0.7, C.class[1], C.class[2], C.class[3])
     end
     if nextAt then
         local nt = tiers[tIdx + 1]
         local nname = def.tierNames and def.tierNames[tIdx + 1]
-        GameTooltip:AddDoubleLine("Prochain palier", string.format("%s à %d (×%s)", nname or ("Palier " .. (tIdx + 1)), nextAt,
+        GameTooltip:AddDoubleLine(L["Prochain palier"], L["%s à %d (×%s)"]:format(nname or L["Palier %d"]:format(tIdx + 1), nextAt,
             Mult(nt and nt.mult or 2)), 0.7, 0.7, 0.7, 1, 1, 1)
     end
-    GameTooltip:AddDoubleLine("Prod. par unité", Num(unit) .. " po/s", 0.7, 0.7, 0.7, 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["Prod. par unité"], L["%s po/s"]:format(Num(unit)), 0.7, 0.7, 0.7, 1, 1, 1)
     local share = ""
     if all > 0 and owned > 0 then share = string.format(" (%d %%)", math.floor(total / all * 100 + 0.5)) end
-    GameTooltip:AddDoubleLine("Prod. totale", Num(total) .. " po/s" .. share, 0.7, 0.7, 0.7, 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["Prod. totale"], L["%s po/s"]:format(Num(total)) .. share, 0.7, 0.7, 0.7, 1, 1, 1)
     GameTooltip:AddLine(" ")
     if atCap then
         GameTooltip:AddLine(CapText(cap), C.gold[1], C.gold[2], C.gold[3], true)
-        GameTooltip:AddLine("Molette : défiler", 0.56, 0.58, 0.66)
+        GameTooltip:AddLine(L["Molette : défiler"], 0.56, 0.58, 0.66)
         GameTooltip:Show()
         return
     end
     local c1, c10 = Econ.BulkCost(r.id, owned, 1), Econ.BulkCost(r.id, owned, 10)
-    GameTooltip:AddDoubleLine("Coût ×1", Num(c1) .. " po", 0.7, 0.7, 0.7, col(Econ.CanAfford(db, r.id, 1)))
+    GameTooltip:AddDoubleLine(L["Coût ×1"], L["%s po"]:format(Num(c1)), 0.7, 0.7, 0.7, col(Econ.CanAfford(db, r.id, 1)))
     local n10 = cap and math.min(10, cap - owned) or 10
-    GameTooltip:AddDoubleLine(n10 < 10 and ("Coût ×" .. n10 .. " (plafond)") or "Coût ×10", Num(c10) .. " po",
+    GameTooltip:AddDoubleLine(n10 < 10 and L["Coût ×%d (plafond)"]:format(n10) or L["Coût ×10"], L["%s po"]:format(Num(c10)),
         0.7, 0.7, 0.7, col(Econ.CanAfford(db, r.id, 10)))
-    GameTooltip:AddLine("Clic : acheter 1 · Maj+clic : acheter 10 · molette : défiler", 0.56, 0.58, 0.66)
+    GameTooltip:AddLine(L["Clic : acheter 1 · Maj+clic : acheter 10 · molette : défiler"], 0.56, 0.58, 0.66)
     GameTooltip:Show()
 end
 
--- l'onglet Garnison est enregistré comme les autres (ordre 0 : toujours en premier)
+-- l'onglet Garnison est enregistré comme les autres (ordre 0 : toujours en premier) ; libellé traduit à l'affichage
 UI:RegisterTab("garrison", "Garnison",
     function(container) UI:BuildGarrison(container) end,
     function() UI:RefreshGarrison() end, 0)
@@ -2807,7 +2820,7 @@ local function Check(parent, label)
     fill:SetPoint("BOTTOMRIGHT", -2, 2)
     b.text = Text(b, 11, { 1, 1, 1 })
     b.text:SetPoint("LEFT", box, "RIGHT", 6, 0)
-    b.text:SetText(label)
+    b.text:SetText(label)   -- déjà traduit par l'appelant
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetColorTexture(1, 1, 1, 0.06)
     hl:SetAllPoints()
@@ -2857,14 +2870,14 @@ end
 function UI:BuildSoundPanel(f)
     local S = ns.Sound
     local p = Card(f)
-    p:SetSize(232, 264)
+    p:SetSize(232, 330)                              -- V8 : + sélecteur de langue
     p:SetFrameLevel(f:GetFrameLevel() + 80)
     p:SetPoint("TOPRIGHT", self.speaker, "BOTTOMRIGHT", 4, -6)
     p:EnableMouse(true)
     p:Hide()
     self.soundPanel = p
 
-    local title = Section(p, "RÉGLAGES")
+    local title = Section(p, L["RÉGLAGES"])
     title:SetPoint("TOPLEFT", 10, -8)
     local x = CreateFrame("Button", nil, p)
     x:SetSize(16, 16)
@@ -2876,10 +2889,10 @@ function UI:BuildSoundPanel(f)
 
     local lvlLabel = Text(p, 10, "muted")
     lvlLabel:SetPoint("TOPLEFT", 10, -26)
-    lvlLabel:SetText("Bruitages : niveau")
+    lvlLabel:SetText(L["Bruitages : niveau"])
     p.levels = {}
     for i, lv in ipairs(S and S.LEVELS or {}) do
-        local b = Button(p, 68, 20, lv.label)
+        local b = Button(p, 68, 20, L[lv.label])
         b:GetFontString():SetFont(BFONT, 11, "")
         b:SetPoint("TOPLEFT", 10 + (i - 1) * 72, -40)
         b:SetScript("OnClick", function() ns.Sound:SetLevel(lv.id) end)
@@ -2889,7 +2902,7 @@ function UI:BuildSoundPanel(f)
 
     local chLabel = Text(p, 10, "muted")
     chLabel:SetPoint("TOPLEFT", 10, -66)
-    chLabel:SetText("Canal de lecture (clic pour changer)")
+    chLabel:SetText(L["Canal de lecture (clic pour changer)"])
     local ch = Button(p, 212, 20, "")
     ch:GetFontString():SetFont(BFONT, 11, "")
     ch:SetPoint("TOPLEFT", 10, -80)
@@ -2898,14 +2911,14 @@ function UI:BuildSoundPanel(f)
     local hint = Text(p, 9, "muted")
     hint:SetPoint("TOPLEFT", 10, -103)
     hint:SetWidth(212)
-    hint:SetText("Volume : Système > Son, curseur de ce canal.")
+    hint:SetText(L["Volume : Système > Son, curseur de ce canal."])
 
     local catLabel = Text(p, 10, "muted")
     catLabel:SetPoint("TOPLEFT", 10, -120)
-    catLabel:SetText("Catégories")
+    catLabel:SetText(L["Catégories"])
     p.cats = {}
     for i, c in ipairs(S and S.CATS or {}) do
-        local cb = Check(p, c.label)
+        local cb = Check(p, L[c.label])
         local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
         cb:SetPoint("TOPLEFT", 10 + col * 110, -136 - row * 18)
         cb:SetScript("OnClick", function() ns.Sound:ToggleCat(c.id) end)
@@ -2916,7 +2929,7 @@ function UI:BuildSoundPanel(f)
     -- taille de la fenêtre (settings.scale)
     local scLabel = Text(p, 10, "muted")
     scLabel:SetPoint("TOPLEFT", 10, -214)
-    scLabel:SetText("Taille de la fenêtre")
+    scLabel:SetText(L["Taille de la fenêtre"])
     local minus = Button(p, 22, 18, "-")
     minus:SetPoint("TOPRIGHT", p, "TOPRIGHT", -78, -211)
     local plus = Button(p, 22, 18, "+")
@@ -2933,26 +2946,71 @@ function UI:BuildSoundPanel(f)
     -- style visuel (appliqué après un /reload)
     local stLabel = Text(p, 10, "muted")
     stLabel:SetPoint("TOPLEFT", 10, -238)
-    stLabel:SetText("Style")
+    stLabel:SetText(L["Style"])
     p.styles = {}
     for i, st in ipairs({ { "wow", "WoW" }, { "moderne", "Moderne" } }) do
-        local b = Button(p, 56, 20, st[2])
+        local b = Button(p, 56, 20, L[st[2]])
         b:GetFontString():SetFont(BFONT, 10, "")
         b:SetPoint("TOPLEFT", 40 + (i - 1) * 60, -234)
         b:SetScript("OnClick", function() UI:SetStylePref(st[1]) end)
         b.id = st[1]
         p.styles[i] = b
     end
-    local rl = Button(p, 62, 20, "Recharger")
+    local rl = Button(p, 62, 20, L["Recharger"])
     rl:GetFontString():SetFont(BFONT, 10, "")
     rl:SetPoint("TOPRIGHT", p, "TOPRIGHT", -10, -234)
     rl:SetScript("OnClick", function()
         if InCombatLockdown and InCombatLockdown() then return end
         if ReloadUI then ReloadUI() end
     end)
-    rl:HookScript("OnEnter", function(s) Tooltip(s, { "Recharger l'interface", "Applique le nouveau style (/reload)." }) end)
+    rl:HookScript("OnEnter", function(s) Tooltip(s, { L["Recharger l'interface"], L["Applique le nouveau style (/reload)."] }) end)
     rl:HookScript("OnLeave", function() GameTooltip:Hide() end)
     p.reload = rl
+
+    -- V8 : langue (auto = langue du client) ; enregistrée par F:SetLanguageSetting, appliquée au /reload
+    local lgLabel = Text(p, 10, "muted")
+    lgLabel:SetPoint("TOPLEFT", 10, -262)
+    lgLabel:SetText("Langue / Language")                       -- bilingue, identique dans les deux langues
+    p.langs = {}
+    local LANG_BTNS = { { "auto", "Auto (client)", 76 }, { "fr", "Français", 64 }, { "en", "English", 64 } }   -- i18n: ignore (noms de langue)
+    local lx = 10
+    for i, lg in ipairs(LANG_BTNS) do
+        -- « Français » et « English » ne se traduisent pas ; « Auto (client) » oui
+        local b = Button(p, lg[3], 20, lg[1] == "auto" and L[lg[2]] or lg[2])
+        b:GetFontString():SetFont(BFONT, 10, "")
+        b:SetPoint("TOPLEFT", lx, -276)
+        lx = lx + lg[3] + 4
+        b:SetScript("OnClick", function()
+            if ns.F and ns.F.SetLanguageSetting then ns.F:SetLanguageSetting(lg[1]) end
+            UI:RefreshSound()
+        end)
+        b.id = lg[1]
+        p.langs[i] = b
+    end
+    local lrl = Button(p, 212, 20, L["Recharger l'interface"], "accent")
+    lrl:GetFontString():SetFont(BFONT, 10, "")
+    lrl:SetPoint("TOPLEFT", 10, -300)
+    lrl:SetScript("OnClick", function()
+        if InCombatLockdown and InCombatLockdown() then return end
+        if not (StaticPopupDialogs and StaticPopup_Show) then
+            if ReloadUI then ReloadUI() end
+            return
+        end
+        if not StaticPopupDialogs.FLYANDFORGE_RELOAD_LANG then
+            StaticPopupDialogs.FLYANDFORGE_RELOAD_LANG = {
+                OnAccept = function() if ReloadUI then ReloadUI() end end,
+                timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+            }
+        end
+        local dlg = StaticPopupDialogs.FLYANDFORGE_RELOAD_LANG   -- textes posés juste avant StaticPopup_Show
+        dlg.text = L["Recharger l'interface pour changer de langue ?"]
+        dlg.button1, dlg.button2 = L["Recharger"], L["Annuler"]
+        StaticPopup_Show("FLYANDFORGE_RELOAD_LANG")
+    end)
+    lrl:HookScript("OnEnter", function(s) Tooltip(s, { L["Recharger l'interface"], L["La nouvelle langue s'applique après /reload."] }) end)
+    lrl:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    lrl:Hide()
+    p.langReload = lrl
 
     if IsWow() then                                  -- croix Blizzard pour fermer le panneau
         local ok, cb = pcall(CreateFrame, "Button", nil, p, "UIPanelCloseButton")
@@ -2974,8 +3032,8 @@ function UI:SetStylePref(style)
     self:RefreshSound()
     local needReload = (self.frame ~= nil) and style ~= STYLE
     if needReload and ns.F and ns.F.Print then
-        ns.F:Print("style « " .. (style == "wow" and "WoW" or "Moderne") ..
-            " » enregistré : tape |cffffff00/reload|r (ou le bouton Recharger du panneau) pour l'appliquer.")
+        ns.F:Print(L["style « %s » enregistré : tape |cffffff00/reload|r (ou le bouton Recharger du panneau) pour l'appliquer."]:format(
+            style == "wow" and "WoW" or L["Moderne"]))
     end
     return needReload
 end
@@ -3002,6 +3060,13 @@ function UI:RefreshSound()
         local pref = (db and db.settings.style) or STYLE
         for _, b in ipairs(p.styles or {}) do b:SetStyle(b.id == pref and "accent" or "normal") end
         if p.reload then p.reload:SetEnabledState(pref ~= STYLE) end
+        -- V8 : langue choisie (surlignée) ; bouton de rechargement si elle diffère de la langue affichée
+        local lang = (db and db.settings.lang) or "auto"
+        for _, b in ipairs(p.langs or {}) do b:SetStyle(b.id == lang and "accent" or "normal") end
+        if p.langReload then
+            local resolved = ns.ResolveLang and ns.ResolveLang(lang)
+            p.langReload:SetShown(resolved ~= nil and ns.loadedLang ~= nil and resolved ~= ns.loadedLang)
+        end
     end
     if not spk or not (S and S.Settings) or not S:Settings() then return end
     local muted = S:IsMuted()
@@ -3025,7 +3090,7 @@ function UI:RefreshSound()
     for _, b in ipairs(p.levels) do
         b:SetStyle((not st.soundMuted and st.soundLevel == b.id) and "accent" or "normal")
     end
-    p.channel:SetText("Canal : " .. S:ChannelInfo().label .. "   >")
+    p.channel:SetText(L["Canal : %s   >"]:format(L[S:ChannelInfo().label]))
     for _, cb in ipairs(p.cats) do cb:SetChecked(S:CatOn(cb.id)) end
 end
 
@@ -3153,7 +3218,7 @@ function UI:Create()
         UI:Relayout()
     end)
     grip:SetScript("OnEnter", function(s)
-        Tooltip(s, { "Redimensionner", { "Glisse pour agrandir la fenêtre (la zone d'onglets récupère la place).", 1, 1, 1 } })
+        Tooltip(s, { L["Redimensionner"], { L["Glisse pour agrandir la fenêtre (la zone d'onglets récupère la place)."], 1, 1, 1 } })
     end)
     grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.grip = grip
@@ -3292,7 +3357,7 @@ function UI:RefreshPills(active)
         local b = self.badges[info.key]
         if active[info.key] then
             local m = (ns.Data.BONUS and ns.Data.BONUS[info.key] or 1) + ((eff and eff.bonus and eff.bonus[info.key]) or 0)
-            Place(b, info.label .. " ×" .. Mult(m))
+            Place(b, L[info.label] .. " ×" .. Mult(m))
         else
             b:Hide()
         end
@@ -3304,7 +3369,7 @@ function UI:RefreshPills(active)
             b.icon:SetTexture(buff.icon or QUESTION)
             b:SetColor(C.class)
             local m = (buff.mult and buff.mult ~= 1) and (" ×" .. Mult(buff.mult)) or ""
-            Place(b, (buff.name or "Buff") .. m .. "  " .. Clock(buff.remaining))
+            Place(b, (buff.name or L["Bonus"]) .. m .. "  " .. Clock(buff.remaining))
         else
             b:Hide()
         end
@@ -3330,7 +3395,7 @@ function UI:RefreshSpells(db)
             s.icon.tex:SetDesaturated(true)
             s.icon.tex:SetVertexColor(0.6, 0.6, 0.6)
             s.lock:Show()
-            s.status:SetText("Verrouillé")
+            s.status:SetText(L["Verrouillé"])
             s.status:SetTextColor(unpack(C.muted))
             s.name:SetTextColor(unpack(C.muted))
             s.icon:SetBorderColor(1, 1, 1, 0.12)
@@ -3343,7 +3408,7 @@ function UI:RefreshSpells(db)
             if ns.F.GetSpellCooldown then rem, total = ns.F:GetSpellCooldown(def.id) end
             rem, total = rem or 0, total or 0
             if active then
-                s.status:SetText("Actif · " .. Clock(active.remaining))
+                s.status:SetText(L["Actif · %s"]:format(Clock(active.remaining)))
                 s.status:SetTextColor(unpack(C.green))
                 s.icon:SetBorderColor(C.gold[1], C.gold[2], C.gold[3], 1)
             elseif rem > 0 then
@@ -3351,7 +3416,7 @@ function UI:RefreshSpells(db)
                 s.status:SetTextColor(unpack(C.muted))
                 s.icon:SetBorderColor(1, 1, 1, 0.12)
             else
-                s.status:SetText("Prêt")
+                s.status:SetText(L["Prêt"])
                 s.status:SetTextColor(unpack(C.green))
                 s.icon:SetBorderColor(C.class[1], C.class[2], C.class[3], 0.9)
             end
@@ -3504,7 +3569,7 @@ function UI:RefreshEnemy(db)
     -- en-tête : zone + progression des mobs, ou bandeau du donjon mythique + affixes
     if my then
         local done, tot = my.mobsDone or 0, my.mobsTotal or (Data.MYTHIC and Data.MYTHIC.mobs) or 40
-        local dn = (my.dungeon and my.dungeon.name) or "Donjon mythique"
+        local dn = (my.dungeon and my.dungeon.name) or L["Donjon mythique"]
         self.zoneText:SetText(string.format("%s%s +%s|r  %s", hex(C.gold), dn, tostring(my.key or "?"),
             isBoss and (hex(C.red) .. "BOSS|r") or (math.min(done, tot) .. " / " .. tot)))
         self.zoneCount:Hide()
@@ -3524,9 +3589,9 @@ function UI:RefreshEnemy(db)
     else
         for _, a in ipairs(self.affixIcons) do a.def = nil; a:Hide() end
         if not self.bossMsg:IsShown() then self.zoneCount:Show() end
-        local zt = "Zone " .. (e.zone or 1)
+        local zt = L["Zone %d"]:format(e.zone or 1)
         if e.zoneName then zt = zt .. "  ·  " .. e.zoneName end
-        if e.tier and e.tier > 0 then zt = zt .. "  " .. hex(C.accent) .. "(palier " .. (e.tier + 1) .. ")|r" end
+        if e.tier and e.tier > 0 then zt = zt .. "  " .. hex(C.accent) .. L["(palier %d)"]:format(e.tier + 1) .. "|r" end
         self.zoneText:SetText(zt)
         local size = e.zoneSize or Data.ZONE_SIZE or 100
         local kills = math.min(e.mobKills or 0, size)
@@ -3544,15 +3609,15 @@ function UI:RefreshEnemy(db)
     -- sous-titre et PV
     if my then
         self.bossTier:SetText(isBoss
-            and string.format("%sBOSS|r  ·  Mythique +%s", hex(C.red), tostring(my.key or "?"))
-            or string.format("%sMythique +%s|r%s", hex(C.accent), tostring(my.key or "?"),
-                e.level and ("  ·  niveau " .. Num(e.level)) or ""))
+            and L["%sBOSS|r  ·  Mythique +%s"]:format(hex(C.red), tostring(my.key or "?"))
+            or L["%sMythique +%s|r%s"]:format(hex(C.accent), tostring(my.key or "?"),
+                e.level and L["  ·  niveau %s"]:format(Num(e.level)) or ""))
     elseif isBoss then
         local kb = (db.bossKills or 0) * (Data.BOSS_KILL_BONUS or 0) * 100
-        self.bossTier:SetText(string.format("%sBOSS|r  ·  butin %s%s po|r  ·  vaincus %d (+%d %%)",
+        self.bossTier:SetText(L["%sBOSS|r  ·  butin %s%s po|r  ·  vaincus %d (+%d %%)"]:format(
             hex(C.red), hex(C.gold), Num(e.reward or 0), db.bossKills or 0, math.floor(kb + 0.5)))
     else
-        self.bossTier:SetText(string.format("Niveau %s", Num(e.level or 0)))
+        self.bossTier:SetText(L["Niveau %s"]:format(Num(e.level or 0)))
     end
     local maxHP = e.maxHP or 0
     local hp = e.hp or maxHP
@@ -3623,7 +3688,7 @@ function UI:RefreshEnemy(db)
 
     -- ligne d'info (mobs) : sous la barre de PV ; masquée pendant un boss ou quand « Défier » s'affiche
     local total = (db.counters and db.counters.mobKills) or 0
-    self.bossInfo:SetText(string.format("%s+%s po|r par mob  ·  Mobs tués : %s",
+    self.bossInfo:SetText(L["%s+%s po|r par mob  ·  Mobs tués : %s"]:format(
         hex(C.gold), Num(e.reward or 0), Num(total)))
     self.bossInfo:SetShown(not isBoss and not my and not ch:IsShown())
 
@@ -3638,8 +3703,8 @@ function UI:RefreshEnemy(db)
         end
     end
     if isBoss then
-        self.clickText:SetText("Vise les points")
-        self.clickDmg:SetText("faibles !")
+        self.clickText:SetText(L["Vise les points"])
+        self.clickDmg:SetText(L["faibles !"])
         self:OpenBossFrame(e)
         self:RefreshBossFrame(e)
     else
@@ -3687,7 +3752,7 @@ local function FlushMobPop()
     if mobAccGold > 0 and FloatsEnabled() and self.enemyIcon and self.frame and self.frame:IsShown() then
         local fr = PickFloat(false)
         if fr then
-            local txt = "+" .. Num(mobAccGold) .. " po"
+            local txt = "+" .. L["%s po"]:format(Num(mobAccGold))
             if mobAccCount > 1 then txt = txt .. "  (×" .. mobAccCount .. ")" end
             PlayFloat(fr, txt, 12, "", C.goldSoft, 0.85, self.enemyIcon, "TOP", math.random(-10, 10), 2, 22, 0.9)
         end
@@ -3820,7 +3885,7 @@ function UI:RefreshIdentity()
     self:RefreshNG()
     local skin = self.skin or {}
     local who = (ns.F and ns.F.GetTitleText and ns.F:GetTitleText()) or PlayerName()
-    local where = (skin.faction == "Alliance" and "Alliance") or (skin.faction == "Horde" and "Horde") or "Garnison"
+    local where = (skin.faction == "Alliance" and "Alliance") or (skin.faction == "Horde" and "Horde") or L["Garnison"]
     self.subtitle:SetText((who ~= "" and (who .. "  ·  ") or "") .. where)
     local info = ns.F and ns.F.GetTitleInfo and ns.F:GetTitleInfo()
     if self.titleGlow then self.titleGlow:SetShown(info and info.style == "glow" or false) end
@@ -3880,7 +3945,7 @@ function UI:RefreshNG()
     b.level = lvl
     local c = (type(info.color) == "table" and info.color) or NG_COLORS[lvl] or NG_RED
     local r, g, bl = c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1
-    b.text:SetText(lvl > 0 and ("NG+" .. lvl) or "Normal")
+    b.text:SetText(lvl > 0 and ("NG+" .. lvl) or L["Normal"])
     b.text:SetTextColor(math.min(1, r * 0.4 + 0.6), math.min(1, g * 0.4 + 0.6), math.min(1, bl * 0.4 + 0.6))
     b.bg:SetColorTexture(r * 0.45, g * 0.45, bl * 0.45, 0.9)
     b:SetBorderColor(r, g, bl, 1)
@@ -3997,19 +4062,19 @@ local function SourceText(def)
     if def.sourceText then return def.sourceText end
     local s = def.source or {}
     local t = s.type
-    if t == "zone" then return "Atteindre la zone " .. tostring(s.zone or "?")
-    elseif t == "prestige" then return tostring(s.count or "?") .. " Faveur(s) des Titans"
-    elseif t == "ascension" then return tostring(s.count or "?") .. " Ascension(s)"
-    elseif t == "mythic" then return "Clé mythique +" .. tostring(s.level or "?") .. " dans les temps"
-    elseif t == "paragon" then return tostring(s.ranks or "?") .. " rangs de Parangon"
+    if t == "zone" then return L["Atteindre la zone %s"]:format(tostring(s.zone or "?"))
+    elseif t == "prestige" then return L["%s Faveur(s) des Titans"]:format(tostring(s.count or "?"))
+    elseif t == "ascension" then return L["%s Ascension(s)"]:format(tostring(s.count or "?"))
+    elseif t == "mythic" then return L["Clé mythique +%s dans les temps"]:format(tostring(s.level or "?"))
+    elseif t == "paragon" then return L["%s rangs de Parangon"]:format(tostring(s.ranks or "?"))
     elseif t == "achievement" then
         local ad = ns.Econ and ns.Econ.AchievementDef and ns.Econ.AchievementDef(s.id)
-        return "Haut fait : " .. ((ad and ad.name) or tostring(s.id or "?"))
-    elseif t == "rare" then return "Attraper un rare (" .. math.floor((s.chance or 0) * 100 + 0.5) .. " %)"
-    elseif t == "boss" then return "Butin de boss (" .. math.floor((s.chance or 0) * 100 + 0.5) .. " %)"
+        return L["Haut fait : %s"]:format((ad and ad.name) or tostring(s.id or "?"))
+    elseif t == "rare" then return L["Attraper un rare (%d %%)"]:format(math.floor((s.chance or 0) * 100 + 0.5))
+    elseif t == "boss" then return L["Butin de boss (%d %%)"]:format(math.floor((s.chance or 0) * 100 + 0.5))
     elseif t and s.value then return tostring(t) .. " : " .. Num(s.value)
     end
-    return def.desc or "Condition inconnue"
+    return def.desc or L["Condition inconnue"]
 end
 
 function UI:BuildTitlePicker()
@@ -4020,7 +4085,7 @@ function UI:BuildTitlePicker()
     p:SetPoint("TOPLEFT", self.subtitle, "BOTTOMLEFT", -4, -8)
     p:EnableMouse(true)
     p:Hide()
-    local title = Section(p, "TITRES")
+    local title = Section(p, L["TITRES"])
     title:SetPoint("TOPLEFT", 10, -8)
     local x = CreateFrame("Button", nil, p)
     x:SetSize(16, 16)
@@ -4067,7 +4132,7 @@ local function TitleRow(p, i)
     end)
     r:SetScript("OnEnter", function(s)
         if s.locked and s.def then
-            Tooltip(s, { TitleName(s.def), { "Verrouillé : " .. SourceText(s.def), 1, 0.4, 0.35 } })
+            Tooltip(s, { TitleName(s.def), { L["Verrouillé : %s"]:format(SourceText(s.def)), 1, 0.4, 0.35 } })
         end
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -4105,7 +4170,7 @@ function UI:RefreshTitlePicker()
         r.titleId = def and def.id or nil
         r.mark:SetShown((isNone and not active) or (def and def.id == active) or false)
         if isNone then
-            r.text:SetText("Aucun titre")
+            r.text:SetText(L["Aucun titre"])
             r.text:SetTextColor(0.75, 0.75, 0.75)
             r.cond:SetText("")
         elseif isLocked then
@@ -4246,11 +4311,11 @@ end
 
 -- « Pas assez de rage » / « Pas assez d'énergie » (élision devant une voyelle)
 local function NotEnough(name)
-    local n = name or "ressource"
+    local n = name or L["ressource"]
     if n:sub(1, 2) == "\195\137" then n = "\195\169" .. n:sub(3) end          -- É -> é
     n = n:sub(1, 1):lower() .. n:sub(2)
     local vowel = n:match("^[aeiouyh]") or n:sub(1, 2) == "\195\169"
-    return "Pas assez " .. (vowel and "d'" or "de ") .. n
+    return (vowel and L["Pas assez d'%s"] or L["Pas assez de %s"]):format(n)   -- EN : « Not enough %s » (les deux)
 end
 
 local lastRefusedText = 0
@@ -4276,7 +4341,7 @@ function UI:ClickBossLocked()
     local now = GetTime()
     if now - lastRefusedText < 0.5 then return end
     lastRefusedText = now
-    self:FloatText("Vise les points faibles !", { 1, 0.82, 0.3 }, 11, b, "CENTER", 34, 4)
+    self:FloatText(L["Vise les points faibles !"], { 1, 0.82, 0.3 }, 11, b, "CENTER", 34, 4)
     if self.bossFrame and not self.bossFrame:IsShown() then self:RequestRefresh() end
 end
 
@@ -4285,7 +4350,7 @@ function UI:ClickCrit(value, critMult)
     self.lastCritAt = GetTime()
     if not self.clickBtn then return end
     local m = (critMult and critMult ~= 2) and (" ×" .. Mult(critMult)) or ""
-    self:FloatText("CRITIQUE" .. m .. " ! +" .. Num(value or 0), { 1, 0.78, 0.10 }, 17, self.clickBtn, "CENTER", 40, 6)
+    self:FloatText(L["CRITIQUE%s ! +%s"]:format(m, Num(value or 0)), { 1, 0.78, 0.10 }, 17, self.clickBtn, "CENTER", 40, 6)
 end
 
 ---------------------------------------------------------------------------
@@ -4430,7 +4495,7 @@ function UI:BuildBossFrame()
     local hint = Text(area, 9, "muted")
     hint:SetPoint("BOTTOM", 0, 5)
     hint:SetJustifyH("CENTER")
-    hint:SetText("Clique les points faibles !")
+    hint:SetText(L["Clique les points faibles !"])
 
     -- couche des points faibles, au-dessus du modèle, + pool de points et de pops
     local layer = CreateFrame("Frame", nil, area)
@@ -4474,13 +4539,13 @@ function UI:BuildBossFrame()
     cBar:SetPoint("LEFT", cIcon, "RIGHT", 3, 0)
     cBar:SetPoint("RIGHT", inner, "RIGHT", -86, 0)
     cBar.text:SetFont(FONT, 9, "OUTLINE")
-    local intr = Button(inner, 82, 16, "Interrompre", "danger")
+    local intr = Button(inner, 82, 16, L["Interrompre"], "danger")
     intr:GetFontString():SetFont(BFONT, 10, "")
     intr:SetPoint("RIGHT")
     intr:SetScript("OnClick", function() ns.F:Interrupt() end)
     local idle = Text(castRow, 9, "muted")
     idle:SetPoint("LEFT", 2, 0)
-    idle:SetText("Aucune incantation en cours")
+    idle:SetText(L["Aucune incantation en cours"])
     castRow:SetScript("OnUpdate", function()
         local cast = UI.castRow and UI.castRow.cast
         if not cast then
@@ -4493,8 +4558,7 @@ function UI:BuildBossFrame()
         local start, stop = cast.start or now, cast.endTime or now
         local total = stop - start
         cBar:SetProgress(total > 0 and (now - start) / total or 1)
-        local left = string.format("%.1f s", math.max(0, stop - now)):gsub("%.", ",")
-        cBar.text:SetText((cast.name or "Incantation") .. "  " .. left)
+        cBar.text:SetText((cast.name or L["Incantation"]) .. "  " .. Secs1(math.max(0, stop - now)))
     end)
 
     -- mort : animation puis fondu et fermeture
@@ -4597,7 +4661,7 @@ function UI:LoadBossModel(def, icon, onDone)
     local function Fallback()
         if m then m:SetAlpha(0); m:Hide() end
         bf.fallback:Show()
-        info.method, info.fileId = "icône (aucun modèle chargé)", nil
+        info.method, info.fileId = "icône (aucun modèle chargé)", nil   -- i18n: ignore (debug /ff debug model)
         if onDone then pcall(onDone, info) end
     end
     if not m then Fallback() return end
@@ -4645,7 +4709,7 @@ function UI:LoadBossModel(def, icon, onDone)
             local fid = ModelFileID(m)
             if fid then
                 Frame3D()
-                Done(string.format("SetCreature(%s), essai %d", tostring(npcId), n), fid)
+                Done(string.format("SetCreature(%s), essai %d", tostring(npcId), n), fid)   -- i18n: ignore (debug /ff debug model)
             elseif n < NPC_TRIES then
                 TryNpc(n + 1)
             else
@@ -4678,7 +4742,7 @@ function UI:DebugModel()
     local F = ns.F
     local function Say(msg) if F and F.Print then F:Print(msg) else DEFAULT_CHAT_FRAME:AddMessage(msg) end end
     local db = DB()
-    if not db then return Say("pas encore chargé.") end
+    if not db then return Say("pas encore chargé.") end   -- i18n: ignore (debug /ff debug model)
     local e = GetEnemy(db) or {}
     local def = e.def
     if e.mythic and e.mythic.dungeon then def = e.mythic.dungeon.boss or def end
@@ -4686,22 +4750,22 @@ function UI:DebugModel()
         local zdef = ns.Econ.CurrentBoss and ns.Econ.CurrentBoss(db)
         if zdef then def = zdef end
     end
-    if not def then return Say("aucun boss à tester.") end
+    if not def then return Say("aucun boss à tester.") end   -- i18n: ignore (debug /ff debug model)
     local function Report(info)
         local ids = {}
         if type(def.displayIds) == "table" then for _, id in ipairs(def.displayIds) do ids[#ids + 1] = tostring(id) end end
         if def.displayId then ids[#ids + 1] = tostring(def.displayId) end
-        Say(string.format("modèle de |cffffff00%s|r : %s", def.name or "?", info.method or "?"))
-        DEFAULT_CHAT_FRAME:AddMessage(string.format("  id de fichier : %s  ·  displayIds : %s  ·  npcId : %s",
-            tostring(info.fileId or "aucun"), (#ids > 0) and table.concat(ids, ", ") or "aucun", tostring(def.npcId or "aucun")))
+        Say(string.format("modèle de |cffffff00%s|r : %s", def.name or "?", info.method or "?"))   -- i18n: ignore (debug /ff debug model)
+        DEFAULT_CHAT_FRAME:AddMessage(string.format("  id de fichier : %s  ·  displayIds : %s  ·  npcId : %s",   -- i18n: ignore (debug /ff debug model)
+            tostring(info.fileId or "aucun"), (#ids > 0) and table.concat(ids, ", ") or "aucun", tostring(def.npcId or "aucun")))   -- i18n: ignore (debug /ff debug model)
         if info.tried and #info.tried > 0 then
-            DEFAULT_CHAT_FRAME:AddMessage("  essais : " .. table.concat(info.tried, " → "))
+            DEFAULT_CHAT_FRAME:AddMessage("  essais : " .. table.concat(info.tried, " → "))   -- i18n: ignore (debug /ff debug model)
         end
     end
     local bf = self:BuildBossFrame()
-    if not bf then return Say("fenêtre de boss indisponible.") end
+    if not bf then return Say("fenêtre de boss indisponible.") end   -- i18n: ignore (debug /ff debug model)
     if bf.curDef == def and bf.modelInfo and bf.modelInfo.method then return Report(bf.modelInfo) end
-    Say("chargement du modèle de " .. (def.name or "?") .. "…")
+    Say("chargement du modèle de " .. (def.name or "?") .. "…")   -- i18n: ignore (debug /ff debug model)
     local _, icon = Label("boss", def)
     if not bf:IsShown() then bf.curDef = nil end      -- rechargé à la prochaine ouverture réelle
     self:LoadBossModel(def, icon, Report)
@@ -4797,7 +4861,7 @@ function UI:HitBossSpot(s)
         bf.consumed[spot.id] = true                  -- pas de réaffichage avant que Core ne l'efface
         if FloatsEnabled() then
             -- UN SEUL nombre par coup : le pop du point porte aussi le critique et le doré
-            local label = (crit and "CRITIQUE ! " or "") .. (s.golden and "DORÉ ! " or "") .. Num(value)
+            local label = (crit and L["CRITIQUE ! "] or "") .. (s.golden and L["DORÉ ! "] or "") .. Num(value)
             local size = (crit and 19 or 15) + (s.golden and 2 or 0)
             local col = (crit or s.golden) and { 1, 0.82, 0.15 } or ORANGE
             BossPop(bf, label, size, col, x, y)
@@ -4827,7 +4891,7 @@ function UI:OpenBossFrame(e)
         bf.consumed = {}
         for _, sp in ipairs(bf.spots) do self:ReleaseBossSpot(sp, true) end
         bf.icon.tex:SetTexture(icon or QUESTION)
-        bf.name:SetText(name or "Boss")
+        bf.name:SetText(name or L["Boss"])
         self:LoadBossModel(def, icon)
     end
     if not bf:IsShown() then
@@ -4876,7 +4940,7 @@ function UI:RefreshBossFrame(e)
     local hp = math.max(0, math.min(e.hp or maxHP, maxHP))
     bf.hp:SetProgress(maxHP > 0 and hp / maxHP or 0)
     bf.hp.text:SetText(Num(hp) .. " / " .. Num(maxHP))
-    bf.tag:SetText(e.mythic and ("MYTHIQUE +" .. tostring(e.mythic.key or "?")) or "BOSS")
+    bf.tag:SetText(e.mythic and L["MYTHIQUE +%s"]:format(tostring(e.mythic.key or "?")) or L["BOSS"])
     local t = self.timerBar
     if t and t.ends then
         bf.timer.ends, bf.timer.total, bf.timer.marks = t.ends, t.total, t.marks
@@ -4896,7 +4960,7 @@ function UI:RefreshBossFrame(e)
         bf.res:SetColorKey({ col[1] or col.r or 0.2, col[2] or col.g or 0.45, col[3] or col.b or 1 })
         bf.res:SetProgress((r.cur or 0) / r.max)
         if ex and r.exhaustedUntil then
-            bf.res.text:SetText("Épuisé " .. (string.format("%.1f s", r.exhaustedUntil - now):gsub("%.", ",")))
+            bf.res.text:SetText(L["Épuisé %s"]:format(Secs1(r.exhaustedUntil - now)))
         else
             bf.res.text:SetText((r.name or "") .. "  " .. Num(math.floor(r.cur or 0)) .. " / " .. Num(r.max))
         end
@@ -4915,7 +4979,7 @@ function UI:Refresh()
 
     -- en-tête
     self.goldText:SetText(Num(db.gold) .. " " .. COIN)
-    local s = "+" .. Num(Econ.GPS(db, gm, eff)) .. " po/s"
+    local s = "+" .. L["%s po/s"]:format(Num(Econ.GPS(db, gm, eff)))
     if gm > 1.0001 then s = s .. "  " .. hex(C.green) .. "×" .. Mult(gm) .. "|r" end
     self.gpsText:SetText(s)
     self:RefreshPills(active)
@@ -4926,8 +4990,8 @@ function UI:Refresh()
     -- clic
     local cv = Econ.ClickValue(db, cm, eff)
     local bossMult = (Data.CLICK and Data.CLICK.bossMult or 1) * ((eff and eff.bossMult) or 1)
-    self.clickText:SetText("+" .. Num(cv) .. " po")
-    self.clickDmg:SetText(Num(cv * bossMult) .. " dégâts")
+    self.clickText:SetText("+" .. L["%s po"]:format(Num(cv)))
+    self.clickDmg:SetText(L["%s dégâts"]:format(Num(cv * bossMult)))
     self:RefreshResource()
 
     -- ennemi (mob ou boss, V3)
@@ -4954,9 +5018,9 @@ function UI:Refresh()
     local P = Data.PRESTIGE or {}
     local shards = db.shards or 0
     local avail = Econ.AvailableShards and Econ.AvailableShards(db) or shards
-    self.shardText:SetText(string.format("Éclats : %s%s|r  (+%d %%)",
+    self.shardText:SetText(L["Éclats : %s%s|r  (+%d %%)"]:format(
         hex(C.accent), Num(shards), math.floor(shards * (P.shardBonus or 0) * 100 + 0.5)))
-    self.prestigeText:SetText(string.format("%s à dépenser en talents  ·  Faveurs : %d", Num(avail), db.prestiges or 0))
+    self.prestigeText:SetText(L["%s à dépenser en talents  ·  Faveurs : %d"]:format(Num(avail), db.prestiges or 0))
 
     local sc = db.settings.scale or 1
     if self.frame:GetScale() ~= sc then self.frame:SetScale(sc) end
@@ -5001,7 +5065,7 @@ function UI:Show()
     if db.settings.hideInCombat and InCombatLockdown() then
         self.reopenAfterCombat = true
         db.settings.shown = true
-        if ns.F.Print then ns.F:Print("La fenêtre s'ouvrira à la fin du combat.") end
+        if ns.F.Print then ns.F:Print(L["La fenêtre s'ouvrira à la fin du combat."]) end
         return
     end
     self.frame:Show()
@@ -5069,9 +5133,9 @@ if F and F.RegisterCallback then
         UI.castRow.cast = nil
         UI.castRow:Hide()
         if interrupted then
-            UI:FlashMessage("Incantation interrompue !", C.green)
+            UI:FlashMessage(L["Incantation interrompue !"], C.green)
         else
-            UI:FlashMessage(((cast and cast.name) or "L'incantation") .. " : le boss récupère des PV !", C.red)
+            UI:FlashMessage(L["%s : le boss récupère des PV !"]:format((cast and cast.name) or L["L'incantation"]), C.red)
         end
         Req()
     end)
@@ -5084,34 +5148,35 @@ if F and F.RegisterCallback then
         local name, icon = Label("rare", inst and inst.def)
         local r = UI.rare
         if Shown() and r and r.lastX and gold and gold > 0 then
-            UI:FloatText("+" .. Num(gold) .. " po", C.gold, 18, UI.frame, "TOPLEFT", r.lastX, r.lastY)
+            UI:FloatText("+" .. L["%s po"]:format(Num(gold)), C.gold, 18, UI.frame, "TOPLEFT", r.lastX, r.lastY)
         end
         UI:HideRare()
-        UI:Toast(text or (name .. " attrapé !"), icon, C.gold)
+        UI:Toast(text or L["%s attrapé !"]:format(name), icon, C.gold)
         Req()
     end)
     F:RegisterCallback("RARE_ESCAPED", function(inst)
         local name, icon = Label("rare", inst and inst.def)
         UI:HideRare()
-        UI:Toast(name .. " s'est enfui...", icon, C.muted, 3)
+        UI:Toast(L["%s s'est enfui..."]:format(name), icon, C.muted, 3)
     end)
 
     F:RegisterCallback("ITEM_LOOTED", function(item)
         if not item then return end
         local r, g, b = 1, 1, 1
         if ns.Loot and ns.Loot.RarityColor then r, g, b = ns.Loot.RarityColor(item.rarity) end
-        UI:Toast("Butin : " .. (item.name or "objet"), item.icon, { r or 1, g or 1, b or 1 })
+        local iname = (ns.Loot and ns.Loot.ItemName and ns.Loot.ItemName(item)) or item.name
+        UI:Toast(L["Butin : %s"]:format(iname or L["objet"]), item.icon, { r or 1, g or 1, b or 1 })
         Req()
     end)
     F:RegisterCallback("ACHIEVEMENT", function(def)
         if not def then return end
-        UI:Toast("Haut fait : " .. (def.name or "?"), def.icon, C.gold, 5)
+        UI:Toast(L["Haut fait : %s"]:format(def.name or "?"), def.icon, C.gold, 5)
         Req()
     end)
     F:RegisterCallback("TIER_REACHED", function(buildingId, tierIndex, name)
         local def = ns.Econ.BuildingDef and ns.Econ.BuildingDef(buildingId)
         local _, icon = Label("building", def)
-        UI:Toast(string.format("Palier %d atteint : %s", tierIndex or 0, name or "?"), icon, C.class)
+        UI:Toast(L["Palier %d atteint : %s"]:format(tierIndex or 0, name or "?"), icon, C.class)
         Req()
     end)
 
@@ -5128,13 +5193,13 @@ if F and F.RegisterCallback then
         UI.prestigeDirty = true
         local msg
         if hint then
-            msg = string.format("Garnison au plafond (%d). %s : %s", cap or 0,
-                nextCap and ("Pour aller à " .. nextCap) or "Pour monter", hint)
+            msg = L["Garnison au plafond (%d). %s : %s"]:format(cap or 0,
+                nextCap and L["Pour aller à %d"]:format(nextCap) or L["Pour monter"], hint)
         else
-            msg = "Ta garnison est au maximum : la Faveur des Titans t'attend"
+            msg = L["Ta garnison est au maximum : la Faveur des Titans t'attend"]
         end
         UI:Toast(msg, "Interface\\Icons\\INV_Misc_Gem_Variety_02", C.accent, 8)
-        if Shown() then UI:FlashMessage(string.format("Garnison au plafond (%d) !", cap or 0), C.accent) end
+        if Shown() then UI:FlashMessage(L["Garnison au plafond (%d) !"]:format(cap or 0), C.accent) end
         Req()
     end)
 
@@ -5159,12 +5224,15 @@ if F and F.RegisterCallback then
         return st
     end
     -- « 21/29 points · 1 doré · 2 épuisements » (vide si aucun point n'est apparu)
-    local function Plural(n, one, many) return n .. " " .. (n > 1 and many or one) end
+    local function Plural(n, one, many)
+        local pl = (ns.lang == "en") and n ~= 1 or n > 1   -- anglais : « 0 points »
+        return n .. " " .. L[pl and many or one]
+    end
     local function FightLine(st)
         if not st or st.shown <= 0 then return "" end
-        local parts = { string.format("%d/%d points", st.hit, st.shown) }
+        local parts = { L["%d/%d points"]:format(st.hit, st.shown) }
         if st.golden > 0 then parts[#parts + 1] = Plural(st.golden, "doré", "dorés") end
-        parts[#parts + 1] = (st.exhaust > 0) and Plural(st.exhaust, "épuisement", "épuisements") or "aucun épuisement"
+        parts[#parts + 1] = (st.exhaust > 0) and Plural(st.exhaust, "épuisement", "épuisements") or L["aucun épuisement"]
         return table.concat(parts, "  ·  ")
     end
     local function MythicDur(run)
@@ -5178,14 +5246,14 @@ if F and F.RegisterCallback then
         local d = run.dungeon or {}
         local key = run.key or (ns.F.GetMythic and (ns.F:GetMythic() or {}).key) or "?"
         if run.test then
-            UI:Toast(string.format("Course d'essai : %s +%s (sans effet sur ta clé)", d.name or "donjon", tostring(key)),
+            UI:Toast(L["Course d'essai : %s +%s (sans effet sur ta clé)"]:format(d.name or L["donjon"], tostring(key)),
                 d.icon or "Interface\\Icons\\INV_Relics_Hourglass", C.muted, 4)
         else
-            UI:Toast(string.format("Clé mythique : %s +%s. Bats le chrono !", d.name or "donjon", tostring(key)),
+            UI:Toast(L["Clé mythique : %s +%s. Bats le chrono !"]:format(d.name or L["donjon"], tostring(key)),
                 d.icon or "Interface\\Icons\\INV_Relics_Hourglass", C.accent, 4)
         end
         if Shown() then
-            UI:FlashMessage(string.format(run.test and "Essai +%s : c'est parti !" or "Mythique +%s : c'est parti !", tostring(key)), C.accent)
+            UI:FlashMessage((run.test and L["Essai +%s : c'est parti !"] or L["Mythique +%s : c'est parti !"]):format(tostring(key)), C.accent)
         end
         Req()
     end)
@@ -5201,35 +5269,35 @@ if F and F.RegisterCallback then
             -- course d'essai : ni clé ni or -> pas de « clé +0 » ni de « +0 po »
             local dur = MythicDur(run)
             if rewards and rewards.abandoned then
-                msg = "Course d'essai abandonnée"
+                msg = L["Course d'essai abandonnée"]
             elseif timed then
-                msg = "Course d'essai terminée : dans les temps" .. (dur and (" (" .. dur .. ")") or "")
+                msg = L["Course d'essai terminée : dans les temps"] .. (dur and (" (" .. dur .. ")") or "")
             else
-                msg = "Course d'essai : hors délai" .. (dur and (" (" .. dur .. ")") or "")
+                msg = L["Course d'essai : hors délai"] .. (dur and (" (" .. dur .. ")") or "")
             end
             UI:Toast(msg, d.icon or "Interface\\Icons\\INV_Relics_Hourglass", timed and C.gold or C.muted, 6)
-            if Shown() then UI:FlashMessage(timed and "Essai : dans les temps !" or "Essai terminé", timed and C.gold or C.muted) end
+            if Shown() then UI:FlashMessage(timed and L["Essai : dans les temps !"] or L["Essai terminé"], timed and C.gold or C.muted) end
             UI:CloseBossFrame()
             Req()
             return
         end
         if rewards and rewards.abandoned then
-            msg = string.format("Clé abandonnée : clé %s%d", delta >= 0 and "+" or "−", math.abs(delta))
+            msg = L["Clé abandonnée : clé %s%d"]:format(delta >= 0 and "+" or "−", math.abs(delta))
         elseif timed then
-            msg = key and string.format("Dans les temps ! Clé +%d → +%d", key, key + delta)
-                or string.format("Dans les temps ! Clé +%d", delta)
+            msg = key and L["Dans les temps ! Clé +%d → +%d"]:format(key, key + delta)
+                or L["Dans les temps ! Clé +%d"]:format(delta)
         else
-            msg = string.format("Hors délai : clé %s%d", delta >= 0 and "+" or "−", math.abs(delta))
+            msg = L["Hors délai : clé %s%d"]:format(delta >= 0 and "+" or "−", math.abs(delta))
         end
-        if rewards and rewards.gold and rewards.gold > 0 then msg = msg .. "  ·  +" .. Num(rewards.gold) .. " po" end
+        if rewards and rewards.gold and rewards.gold > 0 then msg = msg .. "  ·  +" .. L["%s po"]:format(Num(rewards.gold)) end
         UI:Toast(msg, d.icon or "Interface\\Icons\\INV_Relics_Hourglass", timed and C.gold or C.red, 6)
-        if Shown() then UI:FlashMessage(timed and "Dans les temps !" or "Hors délai…", timed and C.gold or C.red) end
+        if Shown() then UI:FlashMessage(timed and L["Dans les temps !"] or L["Hors délai…"], timed and C.gold or C.red) end
         Req()
     end)
     F:RegisterCallback("COLLECTION_UNLOCKED", function(kind, def)
         local what = { mount = "Nouvelle monture", pet = "Nouvelle mascotte", title = "Nouveau titre" }
         local name = (kind == "title") and TitleName(def) or ((def and def.name) or "?")
-        UI:Toast(string.format("%s : %s !", what[kind] or "Nouvelle collection", name),
+        UI:Toast(L["%s : %s !"]:format(L[what[kind] or "Nouvelle collection"], name),
             (def and def.icon) or UI.ICON, C.gold, 5)
         Req()
     end)
@@ -5240,10 +5308,10 @@ if F and F.RegisterCallback then
     end)
     F:RegisterCallback("ASCENDED", function(gained, total)
         UI:RefreshNG()                               -- V7 : l'Ascension ramène la difficulté en « Normal »
-        UI:Toast(string.format("Ascension ! +%s Relique(s) des Titans (total %s)", Num(gained or 0), Num(total or 0)),
+        UI:Toast(L["Ascension ! +%s Relique(s) des Titans (total %s)"]:format(Num(gained or 0), Num(total or 0)),
             "Interface\\Icons\\INV_Misc_Gem_Variety_02", C.accent, 7)
         if Shown() then
-            UI:FlashMessage("Les Titans t'élèvent : Ascension !", C.accent)
+            UI:FlashMessage(L["Les Titans t'élèvent : Ascension !"], C.accent)
             UI.flash.ag:Stop()
             UI.flash:Show()
             UI.flash.ag:Play()
@@ -5255,7 +5323,7 @@ if F and F.RegisterCallback then
         for _, d in ipairs((ns.Data and ns.Data.PARAGON) or {}) do
             if d.id == id then def = d break end
         end
-        UI:Toast(string.format("Parangon : %s, rang %s", (def and def.name) or "?", tostring(rank or "?")),
+        UI:Toast(L["Parangon : %s, rang %s"]:format((def and def.name) or "?", tostring(rank or "?")),
             (def and def.icon) or UI.ICON, C.class, 2.5)
         Req()
     end)
@@ -5295,7 +5363,7 @@ if F and F.RegisterCallback then
         UI:StartExhaust(untilT)
         UI:RefreshResource()
         if UI.clickBtn then
-            UI:FloatText("Épuisé !", { 0.85, 0.25, 0.20 }, 14, UI.clickBtn, "CENTER", 24, 8)
+            UI:FloatText(L["Épuisé !"], { 0.85, 0.25, 0.20 }, 14, UI.clickBtn, "CENTER", 24, 8)
         end
     end)
 
@@ -5307,7 +5375,7 @@ if F and F.RegisterCallback then
         UI:FightStart(true, trial)
         if not Shown() then return end
         local secs = bossEnds and math.floor(bossEnds - GetTime() + 0.5) or (ns.Data.BOSS_FIGHT and ns.Data.BOSS_FIGHT.timer) or 30
-        UI:FlashMessage(string.format(trial and "Combat d'essai : %d s pour le vaincre !" or "Le boss arrive : %d s pour le vaincre !", secs), C.red)
+        UI:FlashMessage((trial and L["Combat d'essai : %d s pour le vaincre !"] or L["Le boss arrive : %d s pour le vaincre !"]):format(secs), C.red)
         UI:Refresh()
     end)
     -- V6 : points faibles du boss (+ compteurs du combat, V6.1)
@@ -5331,16 +5399,16 @@ if F and F.RegisterCallback then
         if enemy and enemy.icon and not (enemy.def and enemy.def.icon) then icon = enemy.icon end
         if trial then
             local line = FightLine(st)
-            UI:Toast("Combat d'essai : échec" .. (line ~= "" and (" (" .. line .. ")") or ""), icon, C.muted, 5)
+            UI:Toast(L["Combat d'essai : échec"] .. (line ~= "" and (" (" .. line .. ")") or ""), icon, C.muted, 5)
         else
             local line = FightLine(st)
-            UI:Toast("Échec : le boss s'est enfui, farme et réessaie !" .. (line ~= "" and ("\n" .. line) or ""), icon, C.red, 6)
+            UI:Toast(L["Échec : le boss s'est enfui, farme et réessaie !"] .. (line ~= "" and ("\n" .. line) or ""), icon, C.red, 6)
         end
         Req()
     end)
     F:RegisterCallback("ZONE_CHANGED", function(zone, zoneName)
         local e = DB() and GetEnemy(DB())
-        UI:Toast("Nouvelle zone : " .. (zoneName or ("Zone " .. tostring(zone or "?"))), (e and e.icon) or UI.ICON, C.accent, 5)
+        UI:Toast(L["Nouvelle zone : %s"]:format(zoneName or L["Zone %s"]:format(tostring(zone or "?"))), (e and e.icon) or UI.ICON, C.accent, 5)
         Req()
     end)
 
@@ -5352,23 +5420,23 @@ if F and F.RegisterCallback then
         local line = FightLine(st)
         if trial then
             -- combat d'essai : ni or ni progression -> pas de « +0 po »
-            local dur = st and string.format("%.1f s", GetTime() - st.start):gsub("%.", ",")
-            local pts = (st and st.shown > 0) and string.format(" (%d/%d points)", st.hit, st.shown) or ""
-            UI:Toast("Combat d'essai terminé : victoire" .. (dur and (" en " .. dur) or "") .. pts, icon, C.gold, 6)
+            local dur = st and Secs1(GetTime() - st.start)
+            local pts = (st and st.shown > 0) and L[" (%d/%d points)"]:format(st.hit, st.shown) or ""
+            UI:Toast(L["Combat d'essai terminé : victoire"] .. (dur and L[" en %s"]:format(dur) or "") .. pts, icon, C.gold, 6)
         elseif st and st.shown > 0 then
-            UI:Toast(string.format("%s vaincu !  +%s po\n%s", name, Num(reward or 0), line), icon, C.gold, 5)
+            UI:Toast(L["%s vaincu !  +%s po\n%s"]:format(name, Num(reward or 0), line), icon, C.gold, 5)
         end
         if not Shown() then return end
         UI:AvatarAnim(ANIM.cheer)                    -- l'avatar se réjouit
         if trial then
-            UI:FlashMessage("Combat d'essai : " .. name .. " est vaincu !", C.gold)
+            UI:FlashMessage(L["Combat d'essai : %s est vaincu !"]:format(name), C.gold)
         else
-            UI:FlashMessage(name .. " est vaincu ! " .. hex(C.text) .. "+" .. Num(reward or 0) .. " po|r")
+            UI:FlashMessage(L["%s est vaincu ! "]:format(name) .. hex(C.text) .. "+" .. L["%s po"]:format(Num(reward or 0)) .. "|r")
         end
         UI.flash.ag:Stop()
         UI.flash:Show()
         UI.flash.ag:Play()
-        UI:FloatText("Vaincu !", C.red)
+        UI:FloatText(L["Vaincu !"], C.red)
         UI:Refresh()
     end)
     F:RegisterCallback("PRESTIGE", function(gained, totalShards)
@@ -5380,7 +5448,7 @@ if F and F.RegisterCallback then
             local step = (ns.Data and ns.Data.NG and ns.Data.NG.hpMult) or nil
             if not step and ng.level > 0 and (ng.hpMult or 1) > 1 then step = (ng.hpMult) ^ (1 / ng.level) end
             local c = (type(ng.color) == "table" and ng.color) or NG_COLORS[ng.level] or NG_RED
-            UI:Toast(string.format("Nouvelle partie +%d : les ennemis sont %s fois plus résistants", ng.level,
+            UI:Toast(L["Nouvelle partie +%d : les ennemis sont %s fois plus résistants"]:format(ng.level,
                 Num(math.floor((step or 1) * 10 + 0.5) / 10)), "Interface\\Icons\\Ability_Warrior_Rampage",
                 { c[1] or 1, c[2] or 1, c[3] or 1 }, 6)
         end
@@ -5389,12 +5457,12 @@ if F and F.RegisterCallback then
         if UI.garrisonScroll then UI.garrisonScroll:SetVerticalScroll(0) end
         if Shown() then
             UI:Refresh()
-            UI:FlashMessage("Les Titans t'accordent " .. Num(gained or 0) .. " éclat(s) !", C.accent)
+            UI:FlashMessage(L["Les Titans t'accordent %s éclat(s) !"]:format(Num(gained or 0)), C.accent)
         end
     end)
     F:RegisterCallback("OFFLINE_GAIN", function(gold, seconds)
         if gold and gold > 0 then
-            UI:Toast("Pendant ton absence (" .. Duration(seconds) .. ") : +" .. Num(gold) .. " po", UI.ICON, C.gold, 10)
+            UI:Toast(L["Pendant ton absence (%s) : +%s po"]:format(Duration(seconds), Num(gold)), UI.ICON, C.gold, 10)
         end
     end)
 end

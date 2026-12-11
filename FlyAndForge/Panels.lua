@@ -3,6 +3,7 @@
 -- Aucune taille de conteneur en dur : tout est calculé depuis la largeur réelle du contenu,
 -- et le contenu de chaque onglet défile dans un Kit.Scroll (molette).
 local ADDON, ns = ...
+local L = ns.L
 local P = {}
 ns.Panels = P
 
@@ -52,11 +53,21 @@ local function HideTip() if GameTooltip then GameTooltip:Hide() end end
 local function Shift() return IsShiftKeyDown and IsShiftKeyDown() end
 local function Now() return GetTime and GetTime() or 0 end
 
-local function Percent(v)
-    local s = format("%.1f", (v or 0) * 100):gsub("%.0$", ""):gsub("%.", ",")
-    return s
+-- séparateur décimal : virgule en français, point en anglais
+local function Comma(s)
+    if ns.lang == "en" then return s end
+    return (s:gsub("%.", ","))
 end
-local function Plural(n, word) return n > 1 and (word .. "s") or word end
+local function Percent(v)
+    local s = format("%.1f", (v or 0) * 100):gsub("%.0$", "")
+    return Comma(s)
+end
+-- pluriel traduit : une clé par forme (many par défaut = one .. "s")
+-- pluriel : français = plus de 1, anglais = tout sauf 1 (« 0 shards »)
+local function Plural(n, one, many)
+    local pl = (ns.lang == "en") and n ~= 1 or n > 1
+    return L[pl and (many or (one .. "s")) or one]
+end
 
 -- Zone défilante : Kit.Scroll occupe tout son parent. Pour garder une ligne fixe en haut,
 -- on lui donne un cadre porteur placé sous cette ligne (top = hauteur réservée en haut).
@@ -108,24 +119,24 @@ local function ReqText(req)
     if req.building then
         local def = ns.Econ and ns.Econ.BuildingDef and ns.Econ.BuildingDef(req.building)
         local name = def and Label("building", def) or req.building
-        return format("Requiert %d × %s", req.count or 1, name)
+        return L["Requiert %d × %s"]:format(req.count or 1, name)
     elseif req.bossKillsTotal then
-        return format("Requiert %d %s", req.bossKillsTotal, Plural(req.bossKillsTotal, "boss vaincu"))
+        return L["Requiert %d %s"]:format(req.bossKillsTotal, Plural(req.bossKillsTotal, "boss vaincu", "boss vaincus"))
     elseif req.clicks then
-        return format("Requiert %s clics", Num(req.clicks))
+        return L["Requiert %s clics"]:format(Num(req.clicks))
     elseif req.lifetimeGold then
-        return format("Requiert %s po gagnés au total", Num(req.lifetimeGold))
+        return L["Requiert %s po gagnés au total"]:format(Num(req.lifetimeGold))
     end
 end
 
--- Description courte d'un effet au rang r (info-bulles de talents)
+-- Description courte d'un effet au rang r (info-bulles de talents) ; BONUS_NAME traduit à l'affichage
 local BONUS_NAME = { taxi = "en griffon", mount = "en monture", queue = "en file d'attente",
                      craft = "en artisanat", fish = "à la pêche" }   -- V7.5
 
 -- nombre sans décimale inutile, virgule française (2 -> "2", 0.5 -> "0,5")
 local function Dec(n)
-    local s = (n == floor(n)) and tostring(floor(n)) or format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""):gsub("%.", ",")
-    return s
+    local s = (n == floor(n)) and tostring(floor(n)) or format("%.2f", n):gsub("0+$", ""):gsub("%.$", "")
+    return Comma(s)
 end
 -- nom de la ressource de la classe (mana, rage, énergie...), en minuscules ; « ressource » sinon
 local function ResourceName()
@@ -136,62 +147,61 @@ local function ResourceName()
             return s
         end
     end
-    return "ressource"
+    return L["ressource"]
 end
 local function EffectText(e, r)
     if type(e) ~= "table" then return nil end
     r = r or 1
-    local function pm(m) return "+" .. Percent((m or 1) ^ r - 1) .. " %" end
+    local function pm(m) return L["+%s %%"]:format(Percent((m or 1) ^ r - 1)) end
     local t = e.type
-    if t == "gps" then return pm(e.mult) .. " de production"
+    if t == "gps" then return L["%s de production"]:format(pm(e.mult))
     elseif t == "building" then
         local def = ns.Econ and ns.Econ.BuildingDef and ns.Econ.BuildingDef(e.target)
-        return pm(e.mult) .. " pour " .. (def and Label("building", def) or tostring(e.target))
-    elseif t == "synergy" then return format("+%s %% par unité source", Percent((e.perUnit or 0) * r))
-    elseif t == "click" then return pm(e.mult) .. " au clic"
-    elseif t == "clickGps" then return format("clic +%s %% de la prod./s", Percent((e.add or 0) * r))
-    elseif t == "boss" then return pm(e.mult) .. " de dégâts aux ennemis"
-    elseif t == "weak" then return pm(e.mult) .. " au point faible"
+        return L["%s pour %s"]:format(pm(e.mult), def and Label("building", def) or tostring(e.target))
+    elseif t == "synergy" then return L["+%s %% par unité source"]:format(Percent((e.perUnit or 0) * r))
+    elseif t == "click" then return L["%s au clic"]:format(pm(e.mult))
+    elseif t == "clickGps" then return L["clic +%s %% de la prod./s"]:format(Percent((e.add or 0) * r))
+    elseif t == "boss" then return L["%s de dégâts aux ennemis"]:format(pm(e.mult))
+    elseif t == "weak" then return L["%s au point faible"]:format(pm(e.mult))
     elseif t == "bonus" then
-        local add = (tostring((e.add or 0) * r):gsub("%.", ","))
-        return format("+%s au multiplicateur %s", add, BONUS_NAME[e.target] or "")
-    elseif t == "rare" then return pm(e.reward) .. " aux rares"
+        local add = Comma(tostring((e.add or 0) * r))
+        return L["+%s au multiplicateur %s"]:format(add, L[BONUS_NAME[e.target] or ""])
+    elseif t == "rare" then return L["%s aux rares"]:format(pm(e.reward))
     elseif t == "offline" then
-        return format("hors-ligne +%s %%, +%s h", Percent((e.rate or 0) * r), tostring((e.capHours or 0) * r))
-    elseif t == "spell" then return format("recharge %s %%", Percent((e.cdMult or 1) ^ r - 1))
+        return L["hors-ligne +%s %%, +%s h"]:format(Percent((e.rate or 0) * r), tostring((e.capHours or 0) * r))
+    elseif t == "spell" then return L["recharge %s %%"]:format(Percent((e.cdMult or 1) ^ r - 1))
     -- V4
     elseif t == "resource" then
         local res = ResourceName()
         local parts = {}
         if e.max then parts[#parts + 1] = format("+%s %s max", Dec(e.max * r), res) end
         if e.regen then parts[#parts + 1] = format("+%s %s/s", Dec(e.regen * r), res) end
-        if e.cost then parts[#parts + 1] = format("coût du clic %s %%", Percent((e.cost or 1) ^ r - 1)) end
+        if e.cost then parts[#parts + 1] = L["coût du clic %s %%"]:format(Percent((e.cost or 1) ^ r - 1)) end
         return table.concat(parts, ", ")
     elseif t == "crit" then
         local parts = {}
-        if e.chance then parts[#parts + 1] = format("+%s %% de chance de critique", Percent(e.chance * r)) end
-        if e.mult then parts[#parts + 1] = format("critiques +%s", Dec(e.mult * r)) .. "×" end
+        if e.chance then parts[#parts + 1] = L["+%s %% de chance de critique"]:format(Percent(e.chance * r)) end
+        if e.mult then parts[#parts + 1] = L["critiques +%s×"]:format(Dec(e.mult * r)) end
         return table.concat(parts, ", ")
-    elseif t == "mobGold" then return pm(e.mult) .. " d'or des mobs"
-    elseif t == "bossTimer" then return format("+%s s au chrono des boss", Dec((e.add or 0) * r))
+    elseif t == "mobGold" then return L["%s d'or des mobs"]:format(pm(e.mult))
+    elseif t == "bossTimer" then return L["+%s s au chrono des boss"]:format(Dec((e.add or 0) * r))
     elseif t == "loot" then
-        local s = pm(e.chance) .. " de chance de butin"
-        if e.rarity and e.rarity ~= 1 then s = s .. ", rareté améliorée" end
-        return s
+        if e.rarity and e.rarity ~= 1 then return L["%s de chance de butin, rareté améliorée"]:format(pm(e.chance)) end
+        return L["%s de chance de butin"]:format(pm(e.chance))
     -- V5
-    elseif t == "shards" then return pm(e.mult) .. " d'éclats au prestige"
-    elseif t == "relics" then return pm(e.mult) .. " de reliques à l'Ascension"
-    elseif t == "startZone" then return format("départ en zone %d après un prestige", 1 + (e.add or 0) * r)
-    elseif t == "startGold" then return format("or de départ : %s s de production", Dec((e.gpsSeconds or 0) * r))
-    elseif t == "keepUpgrades" then return "le prestige garde les améliorations"
-    elseif t == "autoBuy" then return "achat automatique du meilleur bâtiment"
-    elseif t == "cap" then return format("plafond des bâtiments +%s", Dec((e.add or 0) * r))   -- V7
+    elseif t == "shards" then return L["%s d'éclats au prestige"]:format(pm(e.mult))
+    elseif t == "relics" then return L["%s de reliques à l'Ascension"]:format(pm(e.mult))
+    elseif t == "startZone" then return L["départ en zone %d après un prestige"]:format(1 + (e.add or 0) * r)
+    elseif t == "startGold" then return L["or de départ : %s s de production"]:format(Dec((e.gpsSeconds or 0) * r))
+    elseif t == "keepUpgrades" then return L["le prestige garde les améliorations"]
+    elseif t == "autoBuy" then return L["achat automatique du meilleur bâtiment"]
+    elseif t == "cap" then return L["plafond des bâtiments +%s"]:format(Dec((e.add or 0) * r))   -- V7
     elseif t == "slots" then                                                                      -- V7 §4 quinquies
-        return format("+%s %s", Dec((e.add or 0) * r), e.kind == "pet" and "mascotte active" or "monture active")
+        return format("+%s %s", Dec((e.add or 0) * r), e.kind == "pet" and L["mascotte active"] or L["monture active"])
     elseif t == "mythic" then
         local parts = {}
-        if e.timer then parts[#parts + 1] = format("+%s s au chrono mythique", Dec(e.timer * r)) end
-        if e.reward then parts[#parts + 1] = pm(e.reward) .. " de récompenses mythiques" end
+        if e.timer then parts[#parts + 1] = L["+%s s au chrono mythique"]:format(Dec(e.timer * r)) end
+        if e.reward then parts[#parts + 1] = L["%s de récompenses mythiques"]:format(pm(e.reward)) end
         return table.concat(parts, ", ")
     end
 end
@@ -228,7 +238,7 @@ local function ShopRow(i)
         if ns.F and ns.F.BuyUpgrade and ns.F:BuyUpgrade(self.def.id) then
             local name, icon = Label("upgrade", self.def)
             HideTip()
-            Toast("Amélioration : " .. name, icon, C("green"))
+            Toast(L["Amélioration : %s"]:format(name), icon, C("green"))
             P:RefreshShop()
         end
     end)
@@ -237,17 +247,17 @@ local function ShopRow(i)
         local name, _, desc = Label("upgrade", self.def)
         local lines = { Line(name, "gold") }
         if desc then lines[#lines + 1] = Line(desc, { 1, 1, 1 }) end
-        if self.kind ~= "owned" then lines[#lines + 1] = Line("Coût : " .. Num(self.def.cost) .. " po", "gold") end
+        if self.kind ~= "owned" then lines[#lines + 1] = Line(L["Coût : %s po"]:format(Num(self.def.cost)), "gold") end
         if self.gain and self.gain > 0 then
-            lines[#lines + 1] = Line(format("Gain : +%s po/s%s, rentabilisée en %s", Num(self.gain),
-                (self.gpsNow and self.gpsNow > 0) and format(" (+%s %%)", Percent(self.gain / self.gpsNow)) or "",
+            lines[#lines + 1] = Line(L["Gain : +%s po/s%s, rentabilisée en %s"]:format(Num(self.gain),
+                (self.gpsNow and self.gpsNow > 0) and L[" (+%s %%)"]:format(Percent(self.gain / self.gpsNow)) or "",
                 DurText((self.def.cost or 0) / self.gain)), "green")
         end
-        if self.best then lines[#lines + 1] = Line("Meilleure rentabilité de la boutique", "gold") end
+        if self.best then lines[#lines + 1] = Line(L["Meilleure rentabilité de la boutique"], "gold") end
         local rt = ReqText(self.def.req)
         if rt then lines[#lines + 1] = Line(rt, self.kind == "locked" and "red" or "green") end
-        if self.kind == "owned" then lines[#lines + 1] = Line("Possédée", "green")
-        elseif self.kind == "available" then lines[#lines + 1] = Line("Clic : acheter", "muted") end
+        if self.kind == "owned" then lines[#lines + 1] = Line(L["Possédée"], "green")
+        elseif self.kind == "available" then lines[#lines + 1] = Line(L["Clic : acheter"], "muted") end
         Tip(self, lines)
     end)
     row:SetScript("OnLeave", HideTip)
@@ -257,6 +267,7 @@ end
 
 -- V7 §4 quater : deux sections, « Passif » (or passif) et « Personnage » (clic, ressource, sorts, critique…),
 -- côte à côte quand la place le permet, l'une sous l'autre sinon. Classement d'après effect.type.
+-- label gardé en français, traduit à l'affichage (L[sec.label]).
 local PASSIVE_TYPES = { gps = true, building = true, synergy = true, mobGold = true, offline = true, bonus = true, cap = true }
 local SECTIONS = { { key = "passive", label = "PASSIF" }, { key = "personal", label = "PERSONNAGE" } }
 local TWO_COLS_MIN = 560          -- largeur de contenu minimale pour deux colonnes lisibles
@@ -277,9 +288,9 @@ local GAIN_TYPES = { gps = true, building = true, synergy = true }
 local function DurText(sec)
     local K = Kit()
     if K and K.Duration then return K.Duration(sec) end
-    if sec < 60 then return format("%d s", sec) end
-    if sec < 3600 then return format("%d min", floor(sec / 60 + 0.5)) end
-    return format("%d h %02d", floor(sec / 3600), floor(sec % 3600 / 60))
+    if sec < 60 then return L["%d s"]:format(sec) end
+    if sec < 3600 then return L["%d min"]:format(floor(sec / 60 + 0.5)) end
+    return L["%d h %02d"]:format(floor(sec / 3600), floor(sec % 3600 / 60))
 end
 local function UpgradeGain(db, def)
     local Econ = ns.Econ
@@ -307,7 +318,7 @@ local function BuildShop(container)
     shop.titles, shop.ownedHeaders, shop.openSec = {}, {}, {}
     for _, sec in ipairs(SECTIONS) do
         local t = K.Text(content, 10, "muted")
-        t:SetText(sec.label)
+        t:SetText(L[sec.label])
         shop.titles[sec.key] = t
         local hdr = K.Card(content)                      -- en-tête repliable des possédées (par section)
         hdr:EnableMouse(true)
@@ -321,7 +332,7 @@ local function BuildShop(container)
     end
     shop.empty = K.Text(content, 10, "muted")
     shop.empty:SetPoint("TOP", 0, -PAD * 2)
-    shop.empty:SetText("Aucune amélioration pour l'instant.")
+    shop.empty:SetText(L["Aucune amélioration pour l'instant."])
 end
 
 function P:RefreshShop()
@@ -388,22 +399,22 @@ function P:RefreshShop()
         row.state:SetWidth(stateW)
         row.name:SetText(name)
         if kind == "owned" then
-            row.desc:SetText(""); row.cost:SetText(""); row.state:SetText("possédée")
+            row.desc:SetText(""); row.cost:SetText(""); row.state:SetText(L["possédée"])
             Color(row.name, "green"); Color(row.state, "green")
             row.icon.tex:SetDesaturated(false)
             row.icon:SetBorderColor(unpack(C("border")))
         else
             local ok = gold >= (def.cost or 0)
             row.desc:SetText(desc or "")
-            row.cost:SetText(Num(def.cost) .. " po")
+            row.cost:SetText(L["%s po"]:format(Num(def.cost)))
             Color(row.cost, ok and "gold" or "red")
             if kind == "available" then
                 local g = gains[def.id]
                 if g then        -- V7.4 : « +X po/s · 45 s » (rentabilité), la meilleure en doré
-                    row.state:SetText(format("%s+%s po/s · %s", row.best and "MEILLEURE · " or "", Num(g),
+                    row.state:SetText(L["%s+%s po/s · %s"]:format(row.best and L["MEILLEURE · "] or "", Num(g),
                         DurText((def.cost or 0) / g)))
                 else
-                    row.state:SetText(ok and "clic : acheter" or "trop cher")
+                    row.state:SetText(ok and L["clic : acheter"] or L["trop cher"])
                 end
                 Color(row.name, ok and "gold" or "text")
                 Color(row.state, row.best and "gold" or (ok and "green" or "muted"))
@@ -411,7 +422,7 @@ function P:RefreshShop()
                 if row.best then row.icon:SetBorderColor(1, 0.85, 0.25)
                 else row.icon:SetBorderColor(unpack(C(ok and "accent" or "border"))) end
             else
-                row.state:SetText(ReqText(def.req) or "verrouillée")
+                row.state:SetText(ReqText(def.req) or L["verrouillée"])
                 Color(row.name, "muted"); Color(row.state, "muted")
                 row.icon.tex:SetDesaturated(true)
                 row.icon:SetBorderColor(unpack(C("border")))
@@ -431,7 +442,7 @@ function P:RefreshShop()
         title:ClearAllPoints()
         title:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, -y)
         local count = #g.afford + #g.avail + #g.locked + #g.owned
-        title:SetText(format("%s  (%d)", sec.label, count))
+        title:SetText(format("%s  (%d)", L[sec.label], count))
         Color(title, "muted")
         y = y + 14
         for _, def in ipairs(g.afford) do y = place(def, "available", x, y) end
@@ -443,7 +454,7 @@ function P:RefreshShop()
             hdr:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
             hdr:SetWidth(colW)
             hdr:SetHeight(18)
-            hdr.text:SetText(format("%s Possédées (%d)", shop.openSec[sec.key] and "-" or "+", #g.owned))
+            hdr.text:SetText(L["%s Possédées (%d)"]:format(shop.openSec[sec.key] and "-" or "+", #g.owned))
             Color(hdr.text, "muted")
             hdr:Show()
             y = y + 18 + ROW_GAP
@@ -470,9 +481,9 @@ local function BuildTalents(container)
     local K = Kit()
     tal.shards = K.Text(container, 11, "gold")
     tal.shards:SetPoint("TOPLEFT", PAD, -PAD)
-    tal.reset = K.Button(container, 84, 18, "Réinitialiser", "normal")
+    tal.reset = K.Button(container, 84, 18, L["Réinitialiser"], "normal")
     tal.reset:SetPoint("TOPRIGHT", -PAD, -2)
-    tal.confirm = K.Button(container, 72, 18, "Confirmer", "danger")
+    tal.confirm = K.Button(container, 72, 18, L["Confirmer"], "danger")
     tal.confirm:SetPoint("RIGHT", tal.reset, "LEFT", -4, 0)
     tal.confirm:Hide()
     tal.shards:SetPoint("RIGHT", tal.confirm, "LEFT", -4, 0)
@@ -485,7 +496,7 @@ local function BuildTalents(container)
         tal.confirm:Hide(); tal.confirmUntil = nil
         if ns.F and ns.F.RespecTalents then
             local refunded = ns.F:RespecTalents() or 0
-            Toast(format("Talents réinitialisés : %d %s", refunded, Plural(refunded, "éclat rendu")),
+            Toast(L["Talents réinitialisés : %d %s"]:format(refunded, Plural(refunded, "éclat rendu", "éclats rendus")),
                 "Interface\\Icons\\Spell_Holy_MagicalSentry", C("accent"))
         end
         P:RefreshTalents()
@@ -526,20 +537,20 @@ local function BuildTalents(container)
             local d, db = self.def, DB()
             local name, _, desc = Label("talent", d)
             local r = (db and db.talents and db.talents[d.id]) or 0
-            local lines = { Line(name, "gold"), Line(format("Rang %d/%d", r, d.maxRank or 1), { 1, 1, 1 }) }
+            local lines = { Line(name, "gold"), Line(L["Rang %d/%d"]:format(r, d.maxRank or 1), { 1, 1, 1 }) }
             if desc then lines[#lines + 1] = Line(desc, { 0.9, 0.9, 0.9 }) end
             if r > 0 then
                 local t = EffectText(d.effect, r)
-                if t then lines[#lines + 1] = Line("Actuel : " .. t, "green") end
+                if t then lines[#lines + 1] = Line(L["Actuel : %s"]:format(t), "green") end
             end
             if r < (d.maxRank or 1) then
                 local t = EffectText(d.effect, r + 1)
-                if t then lines[#lines + 1] = Line("Rang suivant : " .. t, { 1, 1, 1 }) end
-                lines[#lines + 1] = Line(format("Coût : %d %s", d.cost or 1, Plural(d.cost or 1, "éclat")), "gold")
+                if t then lines[#lines + 1] = Line(L["Rang suivant : %s"]:format(t), { 1, 1, 1 }) end
+                lines[#lines + 1] = Line(L["Coût : %s %s"]:format(d.cost or 1, Plural(d.cost or 1, "éclat")), "gold")
                 if ns.Econ and ns.Econ.CanLearnTalent and db then
                     local ok, why = ns.Econ.CanLearnTalent(db, d.id)
                     if not ok and why then lines[#lines + 1] = Line(why, "red")
-                    elseif ok then lines[#lines + 1] = Line("Clic : apprendre", "muted") end
+                    elseif ok then lines[#lines + 1] = Line(L["Clic : apprendre"], "muted") end
                 end
             end
             Tip(self, lines)
@@ -592,7 +603,7 @@ function P:RefreshTalents()
     if not (db and Econ and tal.s) then return end
     LayoutTalents()
     local avail = Econ.AvailableShards and Econ.AvailableShards(db) or 0
-    tal.shards:SetText(format("Éclats : %s %s / %s", Num(avail), Plural(avail, "disponible"), Num(db.shards or 0)))
+    tal.shards:SetText(L["Éclats : %s %s / %s"]:format(Num(avail), Plural(avail, "disponible"), Num(db.shards or 0)))
     Color(tal.shards, "gold")
     if tal.confirmUntil and Now() > tal.confirmUntil then tal.confirm:Hide(); tal.confirmUntil = nil end
     tal.reset:SetEnabledState((db.shardsSpent or 0) > 0)
@@ -650,31 +661,31 @@ local function BagCell(i)
         HideTip()
         if Shift() then
             local g = ns.F.SellItem and ns.F:SellItem(item.uid)
-            if g and g > 0 then Toast(format("Vendu : %s (+%s po)", item.name, Num(g)), item.icon, C("gold")) end
+            if g and g > 0 then Toast(L["Vendu : %s (+%s po)"]:format(ns.Loot.ItemName(item), Num(g)), item.icon, C("gold")) end
         elseif ns.F.EquipItem and ns.F:EquipItem(item.uid) then
             local r, g, b = ns.Loot.RarityColor(item.rarity)
-            Toast("Équipé : " .. item.name, item.icon, { r, g, b })
+            Toast(L["Équipé : %s"]:format(ns.Loot.ItemName(item)), item.icon, { r, g, b })
         end
         P:RefreshGear()
     end)
     cell:SetScript("OnEnter", function(self)
         local item, db = self.item, DB()
         if not item then
-            return Tip(self, { Line("Case vide", "muted"), Line("Les boss lâchent du butin (35 %).", "muted") })
+            return Tip(self, { Line(L["Case vide"], "muted"), Line(L["Les boss lâchent du butin (35 %)."], "muted") })
         end
         local extra = { Line(" ", { 1, 1, 1 }) }
         local cur = db and db.equipped and db.equipped[item.slot]
         if cur then
-            extra[#extra + 1] = Line("Par rapport à l'objet équipé (" .. cur.name .. ") :", "muted")
+            extra[#extra + 1] = Line(L["Par rapport à l'objet équipé (%s) :"]:format(ns.Loot.ItemName(cur)), "muted")
             local diff = ns.Loot.Compare and ns.Loot.Compare(item, cur) or {}
-            if #diff == 0 then extra[#extra + 1] = Line("identique", "muted") end
+            if #diff == 0 then extra[#extra + 1] = Line(L["identique"], "muted") end
             for _, l in ipairs(diff) do extra[#extra + 1] = l end
         else
-            extra[#extra + 1] = Line("Emplacement vide : à équiper !", "green")
+            extra[#extra + 1] = Line(L["Emplacement vide : à équiper !"], "green")
         end
         extra[#extra + 1] = Line(" ", { 1, 1, 1 })
         local value = ns.Loot.SellValue(db, item, ns.F and ns.F.GetEffects and ns.F:GetEffects())
-        extra[#extra + 1] = Line("Clic : équiper   Maj+clic : vendre (" .. Num(value) .. " po)", "muted")
+        extra[#extra + 1] = Line(L["Clic : équiper   Maj+clic : vendre (%s po)"]:format(Num(value)), "muted")
         ItemTip(self, item, extra)
     end)
     cell:SetScript("OnLeave", HideTip)
@@ -693,8 +704,8 @@ local function BuildGear(container)
         icon.slot = slot
         icon:SetScript("OnEnter", function(self)
             local item = Equipped()[self.slot.id]
-            if item then ItemTip(self, item, { Line(" ", { 1, 1, 1 }), Line("Emplacement : " .. self.slot.name, "muted") })
-            else Tip(self, { Line(self.slot.name, { 1, 1, 1 }), Line("Aucun objet équipé", "muted") }) end
+            if item then ItemTip(self, item, { Line(" ", { 1, 1, 1 }), Line(L["Emplacement : %s"]:format(self.slot.name), "muted") })
+            else Tip(self, { Line(self.slot.name, { 1, 1, 1 }), Line(L["Aucun objet équipé"], "muted") }) end
         end)
         icon:SetScript("OnLeave", HideTip)
         gear.slots[i] = icon
@@ -707,12 +718,12 @@ local function BuildGear(container)
     end
     gear.summary = K.Text(content, 10, "green")
     gear.summary:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-    gear.sellJunk = K.Button(content, 104, 18, "Vendre les verts", "normal")
+    gear.sellJunk = K.Button(content, 104, 18, L["Vendre les verts"], "normal")
     gear.sellJunk:SetScript("OnClick", function()
         if not (ns.F and ns.F.SellJunk) then return end
         local count, g = ns.F:SellJunk(2)
         if (count or 0) > 0 then
-            Toast(format("%d %s : +%s po", count, Plural(count, "objet vendu"), Num(g)),
+            Toast(L["%d %s : +%s po"]:format(count, Plural(count, "objet vendu", "objets vendus"), Num(g)),
                 "Interface\\Icons\\INV_Misc_Coin_02", C("gold"))
         end
         P:RefreshGear()
@@ -773,14 +784,14 @@ function P:RefreshGear()
 
     local parts = {}
     for _, st in ipairs(Loot.STATS or {}) do
-        if (sum[st.key] or 0) > 0 then parts[#parts + 1] = format("+%s %% %s", Percent(sum[st.key]), st.label) end
+        if (sum[st.key] or 0) > 0 then parts[#parts + 1] = L["+%s %% %s"]:format(Percent(sum[st.key]), L[st.label]) end
     end
-    gear.summary:SetText(#parts > 0 and table.concat(parts, "  ") or "Aucun bonus d'équipement.")
+    gear.summary:SetText(#parts > 0 and table.concat(parts, "  ") or L["Aucun bonus d'équipement."])
     Color(gear.summary, #parts > 0 and "green" or "muted")
 
     local items = db.items or {}
     local size = (Data.LOOT and Data.LOOT.bagSize) or 24
-    gear.bagTitle:SetText(format("SAC %d/%d  ·  clic : équiper, Maj+clic : vendre", #items, size))
+    gear.bagTitle:SetText(L["SAC %d/%d  ·  clic : équiper, Maj+clic : vendre"]:format(#items, size))
     Color(gear.bagTitle, "muted")
 
     local cols = max(1, floor((w - PAD * 2 + CELL_GAP) / (CELL + CELL_GAP)))
@@ -871,12 +882,12 @@ local function BuildAchievements(container)
             local done = db and db.achievements and db.achievements[d.id]
             local lines = { Line(d.name, "gold"), Line(d.desc or "", { 1, 1, 1 }) }
             if done then
-                lines[#lines + 1] = Line("Obtenu", "green")
+                lines[#lines + 1] = Line(L["Obtenu"], "green")
             elseif db and ns.Econ and ns.Econ.Stat then
                 local v = ns.Econ.Stat(db, d.stat) or 0
-                lines[#lines + 1] = Line(format("Progression : %s / %s", Num(min(v, d.value)), Num(d.value)), "muted")
+                lines[#lines + 1] = Line(L["Progression : %s / %s"]:format(Num(min(v, d.value)), Num(d.value)), "muted")
             end
-            lines[#lines + 1] = Line(format("Récompense : +%s %% de production", Percent(d.reward or 0)), "green")
+            lines[#lines + 1] = Line(L["Récompense : +%s %% de production"]:format(Percent(d.reward or 0)), "green")
             Tip(self, lines)
         end)
         cell:SetScript("OnLeave", HideTip)
@@ -913,7 +924,7 @@ function P:RefreshAchievements()
     end
     ach.cols = cols
     SetContentHeight(ach.s, math.ceil(total / cols) * (step + ACH_BAR) + 4)
-    ach.total:SetText(format("Hauts faits : %d/%d   ·   bonus +%s %% de production", got, total, Percent(bonus)))
+    ach.total:SetText(L["Hauts faits : %d/%d   ·   bonus +%s %% de production"]:format(got, total, Percent(bonus)))
     Color(ach.total, "gold")
 end
 
@@ -929,7 +940,7 @@ local function Call(obj, fn, ...)            -- appel protégé d'une fonction f
 end
 local function PlayerName()
     local n = UnitName and UnitName("player")
-    return (type(n) == "string" and n ~= "") and n or "Toi"
+    return (type(n) == "string" and n ~= "") and n or L["Toi"]
 end
 
 -- 5.1 Parangon : cartes compactes (icône + rang/coût + effet total), 2 colonnes ou plus selon la largeur
@@ -939,9 +950,9 @@ local para = { cards = {} }
 function P.BuildParagon(content)
     local K = Kit()
     para.title = K.Text(content, 10, "muted")
-    para.title:SetText("PARANGON")
+    para.title:SetText(L["PARANGON"])
     para.lock = K.Text(content, 10, "muted")
-    para.lock:SetText("Termine l'arbre pour débloquer le Parangon (rangs infinis).")
+    para.lock:SetText(L["Termine l'arbre pour débloquer le Parangon (rangs infinis)."])
     for i, def in ipairs((ns.Data and ns.Data.PARAGON) or {}) do
         local card = K.Card(content)
         card:EnableMouse(true)
@@ -967,15 +978,15 @@ function P.BuildParagon(content)
             local d, db = self.def, DB()
             local r = (db and db.paragon and db.paragon[d.id]) or 0
             local cost = Call(ns.Econ, "ParagonCost", d.id, r) or 0
-            local lines = { Line(d.name, "gold"), Line(format("Rang %d (sans plafond)", r), { 1, 1, 1 }) }
+            local lines = { Line(d.name, "gold"), Line(L["Rang %d (sans plafond)"]:format(r), { 1, 1, 1 }) }
             if d.desc then lines[#lines + 1] = Line(d.desc, { 0.9, 0.9, 0.9 }) end
-            if r > 0 then lines[#lines + 1] = Line("Total : " .. (EffectText(d.effect, r) or "?"), "green") end
-            lines[#lines + 1] = Line("Rang suivant : " .. (EffectText(d.effect, r + 1) or "?"), { 1, 1, 1 })
-            lines[#lines + 1] = Line(format("Coût : %s %s", Num(cost), Plural(cost, "éclat")), "gold")
+            if r > 0 then lines[#lines + 1] = Line(L["Total : %s"]:format(EffectText(d.effect, r) or "?"), "green") end
+            lines[#lines + 1] = Line(L["Rang suivant : %s"]:format(EffectText(d.effect, r + 1) or "?"), { 1, 1, 1 })
+            lines[#lines + 1] = Line(L["Coût : %s %s"]:format(Num(cost), Plural(cost, "éclat")), "gold")
             if db and not Call(ns.Econ, "TalentsMaxed", db) then
-                lines[#lines + 1] = Line("Termine l'arbre de talents pour débloquer le Parangon.", "red")
+                lines[#lines + 1] = Line(L["Termine l'arbre de talents pour débloquer le Parangon."], "red")
             else
-                lines[#lines + 1] = Line("Clic : apprendre", "muted")
+                lines[#lines + 1] = Line(L["Clic : apprendre"], "muted")
             end
             Tip(self, lines)
         end)
@@ -1007,15 +1018,15 @@ function P.RefreshParagon()
     local db = DB()
     if not (db and para.title) then return end
     local open = Call(ns.Econ, "TalentsMaxed", db) and true or false
-    para.lock:SetText(open and "Rangs infinis : chaque rang coûte un peu plus cher." or "Termine l'arbre pour débloquer le Parangon (rangs infinis).")
+    para.lock:SetText(open and L["Rangs infinis : chaque rang coûte un peu plus cher."] or L["Termine l'arbre pour débloquer le Parangon (rangs infinis)."])
     Color(para.lock, open and "gold" or "muted"); Color(para.title, "muted")
     local avail = Call(ns.Econ, "AvailableShards", db) or 0
     for _, card in ipairs(para.cards) do
         local d = card.def
         local r = (db.paragon and db.paragon[d.id]) or 0
         local cost = Call(ns.Econ, "ParagonCost", d.id, r) or 0
-        card.top:SetText(format("%s  ·  rang %d  ·  %s %s", d.name, r, Num(cost), Plural(cost, "éclat")))
-        card.bottom:SetText(r > 0 and ("Total : " .. (EffectText(d.effect, r) or "")) or (d.desc or ""))
+        card.top:SetText(L["%s  ·  rang %d  ·  %s %s"]:format(d.name, r, Num(cost), Plural(cost, "éclat")))
+        card.bottom:SetText(r > 0 and L["Total : %s"]:format(EffectText(d.effect, r) or "") or (d.desc or ""))
         card.icon.tex:SetDesaturated(not open)
         local afford = open and avail >= cost
         card.icon:SetBorderColor(unpack(C(afford and "green" or (r > 0 and "accent" or "border"))))
@@ -1102,7 +1113,12 @@ local function EnsureAscendPopups()
     StaticPopupDialogs.FLYANDFORGE_ASCEND1 = {
         text = "Ascension : tu gagneras %s.\n\nTu perdras : talents, éclats et parangon (en plus du prestige habituel).",
         button1 = "Continuer", button2 = "Annuler", timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-        OnAccept = function() if StaticPopup_Show then StaticPopup_Show("FLYANDFORGE_ASCEND2") end end,
+        OnAccept = function()   -- textes traduits posés juste avant StaticPopup_Show
+            local d2 = StaticPopupDialogs.FLYANDFORGE_ASCEND2
+            d2.text = L["Vraiment ? Cette Ascension ne peut pas être annulée."]
+            d2.button1, d2.button2 = L["Ascension !"], L["Annuler"]
+            if StaticPopup_Show then StaticPopup_Show("FLYANDFORGE_ASCEND2") end
+        end,
     }
     StaticPopupDialogs.FLYANDFORGE_ASCEND2 = {
         text = "Vraiment ? Cette Ascension ne peut pas être annulée.",
@@ -1110,7 +1126,7 @@ local function EnsureAscendPopups()
         OnAccept = function()
             local gained = Call(ns.F, "Ascend", ns.F)
             if gained and gained > 0 then
-                Toast(format("Ascension ! +%d %s", gained, Plural(gained, "relique")), "Interface\\Icons\\Spell_Holy_SurgeOfLight", C("gold"))
+                Toast(L["Ascension ! +%d %s"]:format(gained, Plural(gained, "relique")), "Interface\\Icons\\Spell_Holy_SurgeOfLight", C("gold"))
             end
             P:RefreshAscension()
         end,
@@ -1120,14 +1136,14 @@ end
 local function RelicTip(self)
     local d, db = self.def, DB()
     local r = (db and db.relicTree and db.relicTree[d.id]) or 0
-    local lines = { Line(d.name, "gold"), Line(format("Rang %d/%d", r, d.maxRank or 1), { 1, 1, 1 }) }
+    local lines = { Line(d.name, "gold"), Line(L["Rang %d/%d"]:format(r, d.maxRank or 1), { 1, 1, 1 }) }
     if d.desc then lines[#lines + 1] = Line(d.desc, { 0.9, 0.9, 0.9 }) end
-    if r > 0 then lines[#lines + 1] = Line("Actuel : " .. (EffectText(d.effect, r) or ""), "green") end
+    if r > 0 then lines[#lines + 1] = Line(L["Actuel : %s"]:format(EffectText(d.effect, r) or ""), "green") end
     if r < (d.maxRank or 1) then
-        lines[#lines + 1] = Line(format("Coût : %d %s", d.cost or 1, Plural(d.cost or 1, "relique")), "gold")
+        lines[#lines + 1] = Line(L["Coût : %s %s"]:format(d.cost or 1, Plural(d.cost or 1, "relique")), "gold")
         local ok, why = Call(ns.Econ, "CanLearnRelic", db, d.id)
         if not ok and why then lines[#lines + 1] = Line(why, "red")
-        elseif ok then lines[#lines + 1] = Line("Clic : apprendre", "muted") end
+        elseif ok then lines[#lines + 1] = Line(L["Clic : apprendre"], "muted") end
     end
     Tip(self, lines)
 end
@@ -1139,14 +1155,19 @@ local function BuildAscension(container)
     asc.relics = K.Text(content, 11, "gold")
     asc.relics:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -PAD)
     asc.relics:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-    asc.button = K.Button(content, 120, 26, "Ascension", "accent")
+    asc.button = K.Button(content, 120, 26, L["Ascension"], "accent")
     asc.button:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -(PAD + 16))
     asc.button:SetScript("OnClick", function()
         local db = DB()
         local ok, why = Call(ns.Econ, "CanAscend", db)
-        if not ok then return Toast(why or "Ascension impossible pour l'instant.", nil, C("red")) end
+        if not ok then return Toast(why or L["Ascension impossible pour l'instant."], nil, C("red")) end
         EnsureAscendPopups()
         local n = Call(ns.Econ, "AscensionRelics", db, Eff()) or 0
+        local d1 = StaticPopupDialogs and StaticPopupDialogs.FLYANDFORGE_ASCEND1
+        if d1 then   -- textes traduits posés juste avant StaticPopup_Show
+            d1.text = L["Ascension : tu gagneras %s.\n\nTu perdras : talents, éclats et parangon (en plus du prestige habituel)."]
+            d1.button1, d1.button2 = L["Continuer"], L["Annuler"]
+        end
         if StaticPopup_Show then
             StaticPopup_Show("FLYANDFORGE_ASCEND1", format("%d %s", n, Plural(n, "relique")))
         end
@@ -1176,27 +1197,27 @@ function P:RefreshAscension()
         SetContentHeight(asc.s, LayoutTree(asc.tree, asc.s.content, w, PAD + 50))
     end
     local total, spent = db.relics or 0, db.relicsSpent or 0
-    asc.relics:SetText(format("Reliques des Titans : %d %s / %d   ·   Ascensions : %d",
+    asc.relics:SetText(L["Reliques des Titans : %d %s / %d   ·   Ascensions : %d"]:format(
         total - spent, Plural(total - spent, "disponible"), total, db.ascensions or 0))
     Color(asc.relics, "gold")
     local ok, why = Call(ns.Econ, "CanAscend", db)
     local n = Call(ns.Econ, "AscensionRelics", db, Eff()) or 0
     asc.button:SetEnabledState(ok and true or false)
     if ok then
-        asc.preview:SetText(format("Tu gagneras %d %s.", n, Plural(n, "relique")))
+        asc.preview:SetText(L["Tu gagneras %d %s."]:format(n, Plural(n, "relique")))
         Color(asc.preview, "green")
     else
         local minS = ns.Data and ns.Data.ASCENSION and ns.Data.ASCENSION.minShards or 60
-        asc.preview:SetText(why or format("Il faut %d éclats ou l'arbre de talents complet.", minS))
+        asc.preview:SetText(why or L["Il faut %d éclats ou l'arbre de talents complet."]:format(minS))
         Color(asc.preview, "muted")
     end
     local pending = Call(ns.Econ, "PrestigeShards", db) or 0
     if ok and pending >= 1 then
-        asc.preview2:SetText(format("Fais un prestige juste avant (+%d %s) pour convertir l'or de cette partie en éclats. Tu perdras : talents, éclats, parangon.",
+        asc.preview2:SetText(L["Fais un prestige juste avant (+%d %s) pour convertir l'or de cette partie en éclats. Tu perdras : talents, éclats, parangon."]:format(
             pending, Plural(pending, "éclat")))
         Color(asc.preview2, "gold")
     else
-        asc.preview2:SetText("Tu perdras : talents, éclats, parangon. Tu gardes : reliques, objets, hauts faits, collection.")
+        asc.preview2:SetText(L["Tu perdras : talents, éclats, parangon. Tu gardes : reliques, objets, hauts faits, collection."])
         Color(asc.preview2, "muted")
     end
     for _, node in ipairs(asc.tree.nodes) do
@@ -1211,7 +1232,7 @@ local myth = { affixes = {} }
 
 local function RarityName(r)
     local c = ns.Loot and ns.Loot.RARITY and ns.Loot.RARITY[r]
-    return c and c.label or "?"
+    return c and L[c.label] or "?"
 end
 local function MythicRarityMin(key)
     local at = ns.Data and ns.Data.MYTHIC and ns.Data.MYTHIC.reward and ns.Data.MYTHIC.reward.rarityMinAt or {}
@@ -1227,7 +1248,7 @@ local function BuildMythic(container)
     myth.status = K.Text(content, 11, "gold")
     myth.status:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -PAD)
     myth.status:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-    myth.button = K.Button(content, 140, 24, "Lancer la clé", "accent")
+    myth.button = K.Button(content, 140, 24, L["Lancer la clé"], "accent")
     myth.button:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -(PAD + 16))
     myth.button:SetScript("OnClick", function()
         local m = Call(ns.F, "GetMythic", ns.F) or {}
@@ -1276,17 +1297,17 @@ function P:RefreshMythic()
     local M = (ns.Data and ns.Data.MYTHIC) or {}
     local m = Call(ns.F, "GetMythic", ns.F) or {}
     local key = m.key or (db.mythic and db.mythic.key) or M.minKey or 2
-    myth.status:SetText(format("Clé actuelle : +%d   ·   Record : +%d   ·   Tenues : %d / %d", key, m.best or 0, m.timed or 0, m.runs or 0))
+    myth.status:SetText(L["Clé actuelle : +%d   ·   Record : +%d   ·   Tenues : %d / %d"]:format(key, m.best or 0, m.timed or 0, m.runs or 0))
     Color(myth.status, "gold")
 
     if not m.unlocked then
         local maxZone = db.counters and db.counters.maxZone or 0
-        myth.button:SetText("Verrouillé")
+        myth.button:SetText(L["Verrouillé"])
         myth.button:SetEnabledState(false)
-        myth.progress:SetText(format("Atteins la zone %d pour débloquer (record : zone %d).", M.unlockZone or 20, maxZone))
+        myth.progress:SetText(L["Atteins la zone %d pour débloquer (record : zone %d)."]:format(M.unlockZone or 20, maxZone))
         Color(myth.progress, "muted")
     elseif m.active then
-        myth.button:SetText("Abandonner")
+        myth.button:SetText(L["Abandonner"])
         if myth.button.SetStyle then myth.button:SetStyle("danger") end
         myth.button:SetEnabledState(true)
         local e = Call(ns.F, "GetEnemy", ns.F)
@@ -1294,22 +1315,22 @@ function P:RefreshMythic()
         if r then
             local dname = type(r.dungeon) == "table" and r.dungeon.name or tostring(r.dungeon or "")
             local left = max(0, (r.ends or 0) - Now())
-            myth.progress:SetText(format("%s +%d : %d/%d mobs, %d:%02d restant", dname, r.key or key,
+            myth.progress:SetText(L["%s +%d : %d/%d mobs, %d:%02d restant"]:format(dname, r.key or key,
                 r.mobsDone or 0, r.mobsTotal or (M.mobs or 40), floor(left / 60), floor(left % 60)))
         else
-            myth.progress:SetText("Course en cours…")
+            myth.progress:SetText(L["Course en cours…"])
         end
         Color(myth.progress, "text")
     else
-        myth.button:SetText(format("Lancer la clé +%d", key))
+        myth.button:SetText(L["Lancer la clé +%d"]:format(key))
         if myth.button.SetStyle then myth.button:SetStyle("accent") end
         myth.button:SetEnabledState(true)
-        myth.progress:SetText(format("%d mobs puis le boss, en %d s.", M.mobs or 40, M.timer or 180))
+        myth.progress:SetText(L["%d mobs puis le boss, en %d s."]:format(M.mobs or 40, M.timer or 180))
         Color(myth.progress, "muted")
     end
 
     local affixes = m.affixes or {}
-    myth.affixTitle:SetText(format("AFFIXES DE LA SEMAINE (+%d)", key))
+    myth.affixTitle:SetText(L["AFFIXES DE LA SEMAINE (+%d)"]:format(key))
     Color(myth.affixTitle, "muted")
     local names = {}
     for i, icon in ipairs(myth.affixes) do
@@ -1322,7 +1343,7 @@ function P:RefreshMythic()
             icon:Hide()
         end
     end
-    myth.affixNames:SetText(#names > 0 and table.concat(names, ", ") or "Aucun affixe à ce niveau.")
+    myth.affixNames:SetText(#names > 0 and table.concat(names, ", ") or L["Aucun affixe à ce niveau."])
     Color(myth.affixNames, #names > 0 and "text" or "muted")
 
     local rw = M.reward or {}
@@ -1330,15 +1351,15 @@ function P:RefreshMythic()
     local gold = secs * (Call(ns.Econ, "GPS", db, 1, Eff()) or 0)
     local tier = floor(key * (rw.itemTierPerKey or 0))
     local nItems = (rw.bonusItemAt and key >= rw.bonusItemAt) and 2 or 1
-    myth.reward:SetText(format("Récompense : %d %s %s min. (palier %d%s) + ~%s po",
+    myth.reward:SetText(L["Récompense : %d %s %s min. (palier %d%s) + ~%s po"]:format(
         nItems, Plural(nItems, "objet"), RarityName(MythicRarityMin(key)), tier,
         (rw.setChanceMult or 1) > 1 and format(", sets ×%s", Dec(rw.setChanceMult)) or "", Num(gold)))
     Color(myth.reward, "green")
     local up = M.upgrade or {}
     local parts = {}
-    for _, u in ipairs(up) do parts[#parts + 1] = format("≤ %d %% du chrono : +%d", floor((u.ratio or 1) * 100 + 0.5), u.levels or 1) end
+    for _, u in ipairs(up) do parts[#parts + 1] = L["≤ %d %% du chrono : +%d"]:format(floor((u.ratio or 1) * 100 + 0.5), u.levels or 1) end
     myth.rules:SetText(table.concat(parts, "  ·  "))
-    myth.rules2:SetText(format("Hors délai : clé -%d (or seulement). Abandon : clé -1.", M.failLevels or 1))
+    myth.rules2:SetText(L["Hors délai : clé -%d (or seulement). Abandon : clé -1."]:format(M.failLevels or 1))
 end
 
 -- 5.5 Onglet Collection
@@ -1348,23 +1369,23 @@ local KINDS = {
     { key = "pets",   kind = "pet",   label = "MASCOTTES" },
     { key = "titles", kind = "title", label = "TITRES" },
 }
-local col = { sections = {} }
+local col = { sections = {} }   -- KINDS[].label, STYLE_LABEL, KIND_PLURAL : traduits à l'affichage
 
 local function SourceText(src)
-    if type(src) ~= "table" then return "Source inconnue" end
+    if type(src) ~= "table" then return L["Source inconnue"] end
     local D = ns.Data or {}
     local function find(list, id) for _, d in ipairs(list or {}) do if d.id == id then return d end end end
-    local pct = src.chance and format(", %s %%", Percent(src.chance)) or ""
-    if src.type == "rare" then local d = find(D.RARES, src.rareId); return "Rare : " .. (d and d.name or "?") .. pct
-    elseif src.type == "boss" then local d = find(D.BOSSES, src.bossId); return "Boss : " .. (d and d.name or "?") .. pct
-    elseif src.type == "achievement" then local d = find(D.ACHIEVEMENTS, src.id); return "Haut fait : " .. (d and d.name or "?")
-    elseif src.type == "mythic" then return format("Finir une clé +%d dans le temps", src.level or 2)
-    elseif src.type == "zone" then return format("Atteindre la zone %d", src.zone or 1)
+    local pct = src.chance and L[", %s %%"]:format(Percent(src.chance)) or ""
+    if src.type == "rare" then local d = find(D.RARES, src.rareId); return L["Rare : %s%s"]:format(d and d.name or "?", pct)
+    elseif src.type == "boss" then local d = find(D.BOSSES, src.bossId); return L["Boss : %s%s"]:format(d and d.name or "?", pct)
+    elseif src.type == "achievement" then local d = find(D.ACHIEVEMENTS, src.id); return L["Haut fait : %s"]:format(d and d.name or "?")
+    elseif src.type == "mythic" then return L["Finir une clé +%d dans le temps"]:format(src.level or 2)
+    elseif src.type == "zone" then return L["Atteindre la zone %d"]:format(src.zone or 1)
     elseif src.type == "ascension" then return format("%d %s", src.count or 1, Plural(src.count or 1, "Ascension"))
     elseif src.type == "prestige" then return format("%d %s", src.count or 1, Plural(src.count or 1, "prestige"))
-    elseif src.type == "paragon" then return format("%d rangs de Parangon", src.ranks or 1)
+    elseif src.type == "paragon" then return L["%d rangs de Parangon"]:format(src.ranks or 1)
     end
-    return "Source inconnue"
+    return L["Source inconnue"]
 end
 P.SourceText = SourceText
 
@@ -1437,7 +1458,7 @@ local function BuildCollection(container)
             icon.badge = K.Text(icon, 8, "gold", "OUTLINE")
             icon.badge:SetPoint("BOTTOM", icon, "BOTTOM", 0, 1)
             icon.badge:SetJustifyH("CENTER")
-            icon.badge:SetText("ACTIF")
+            icon.badge:SetText(L["ACTIF"])
             icon.badge:Hide()
             icon:SetScript("OnMouseUp", function(self, button)
                 if button ~= "LeftButton" or not Owned(self.sec, self.def.id) then return end
@@ -1451,18 +1472,18 @@ local function BuildCollection(container)
                 local nameColor = owned and "gold" or "muted"
                 if sc.kind == "title" then nameColor = owned and TitleColor(d) or { 0.5, 0.5, 0.5 } end
                 local lines = { Line(ItemName(sc, d), nameColor) }
-                if active then lines[#lines + 1] = Line("ACTIF", "gold") end
+                if active then lines[#lines + 1] = Line(L["ACTIF"], "gold") end
                 if sc.kind == "title" and d.style and STYLE_LABEL[d.style] then
-                    lines[#lines + 1] = Line(STYLE_LABEL[d.style], TitleColor(d))
+                    lines[#lines + 1] = Line(L[STYLE_LABEL[d.style]], TitleColor(d))
                 end
-                lines[#lines + 1] = Line("Bonus possédé : " .. (EffectText(d.bonus, 1) or "?"), owned and "green" or "muted")
+                lines[#lines + 1] = Line(L["Bonus possédé : %s"]:format(EffectText(d.bonus, 1) or "?"), owned and "green" or "muted")
                 if d.activeBonus then
-                    lines[#lines + 1] = Line("Bonus actif : " .. (EffectText(d.activeBonus, 1) or "?"),
+                    lines[#lines + 1] = Line(L["Bonus actif : %s"]:format(EffectText(d.activeBonus, 1) or "?"),
                         active and "green" or { 0.55, 0.55, 0.55 })
                 end
                 if owned then
                     local full = not active and sc.kind ~= "title" and #ActiveList(sc.kind) >= ActiveSlots(sc.kind)
-                    lines[#lines + 1] = Line(active and "Clic : retirer" or (full and "Clic : activer (remplace le plus ancien)" or "Clic : activer"), "muted")
+                    lines[#lines + 1] = Line(active and L["Clic : retirer"] or (full and L["Clic : activer (remplace le plus ancien)"] or L["Clic : activer"]), "muted")
                 else
                     lines[#lines + 1] = Line(SourceText(d.source), "red")
                 end
@@ -1528,10 +1549,10 @@ function P:RefreshCollection()
             end
         end
         if sec.kind == "title" then
-            section.title:SetText(format("TITRE : %s   ·   possédés %d/%d",
-                activeNames[1] or "aucun", n, #section.icons))
+            section.title:SetText(L["TITRE : %s   ·   possédés %d/%d"]:format(
+                activeNames[1] or L["aucun"], n, #section.icons))
         else
-            section.title:SetText(format("%s %d/%d   ·   possédées %d/%d", KIND_PLURAL[sec.kind] or sec.label,
+            section.title:SetText(L["%s %d/%d   ·   possédées %d/%d"]:format(L[KIND_PLURAL[sec.kind] or sec.label],
                 #activeNames, ActiveSlots(sec.kind), n, #section.icons))
         end
         Color(section.title, #activeNames > 0 and "gold" or "muted")
@@ -1539,10 +1560,10 @@ function P:RefreshCollection()
     local parts = {}
     local labels = { gps = "production", click = "clic", boss = "dégâts", mobGold = "or des mobs" }
     for _, k in ipairs({ "gps", "click", "boss", "mobGold" }) do
-        if agg[k] > 1.0001 then parts[#parts + 1] = format("+%s %% %s", Percent(agg[k] - 1), labels[k]) end
+        if agg[k] > 1.0001 then parts[#parts + 1] = L["+%s %% %s"]:format(Percent(agg[k] - 1), L[labels[k]]) end
     end
-    if others > 0 then parts[#parts + 1] = format("+%d %s", others, Plural(others, "autre bonus")) end
-    col.total:SetText(format("Collection %d/%d%s", got, total, #parts > 0 and ("  ·  " .. table.concat(parts, ", ")) or ""))
+    if others > 0 then parts[#parts + 1] = format("+%d %s", others, Plural(others, "autre bonus", "autres bonus")) end
+    col.total:SetText(L["Collection %d/%d%s"]:format(got, total, #parts > 0 and ("  ·  " .. table.concat(parts, ", ")) or ""))
     Color(col.total, "gold")
 end
 
@@ -1564,6 +1585,7 @@ end
 if ns.UI and ns.UI.RegisterTab then
     local I = function(n) return "Interface\\Icons\\" .. n end
     -- 6e paramètre (V5) : icône de l'onglet, affichée quand la place manque
+    -- libellés gardés en français (chargement du fichier) : UI.lua les traduit à l'affichage (L[tab.label])
     ns.UI:RegisterTab("shop",         "Boutique",    Safe(BuildShop),         Safe(function() P:RefreshShop() end),         2, I("INV_Misc_Coin_02"))
     ns.UI:RegisterTab("talents",      "Talents",     Safe(BuildTalents),      Safe(function() P:RefreshTalents() end),      3, I("Spell_Holy_MagicalSentry"))
     ns.UI:RegisterTab("gear",         "Équipement",  Safe(BuildGear),         Safe(function() P:RefreshGear() end),         4, I("INV_Chest_Plate01"))

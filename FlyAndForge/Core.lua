@@ -1,6 +1,7 @@
 -- Fly & Forge : cœur de l'addon (base de données, callbacks, effets, actions, skins, ticker, hors-ligne).
 -- Les mécaniques « vivantes » (rares, point faible, incantations, sorts, butin) sont dans Events.lua.
 local ADDON, ns = ...
+local L = ns.L or setmetatable({}, { __index = function(_, k) return k end })   -- V8 (repli : tests hors jeu)
 local F = {}
 ns.F = F
 _G.FlyAndForge = F
@@ -28,7 +29,7 @@ function F:ReportError(tag, err)
     if reported[key] then return end
     reported[key] = true
     local handler = geterrorhandler and geterrorhandler()
-    if handler then pcall(handler, err) else self:Print("erreur (" .. tostring(tag) .. ") : " .. tostring(err)) end
+    if handler then pcall(handler, err) else self:Print(L["erreur (%s) : %s"]:format(tostring(tag), tostring(err))) end
 end
 
 local callbacks = {}
@@ -161,6 +162,7 @@ local function ApplyDefaults(db)
     if s.rareSound == nil then s.rareSound = true end
     if s.autoBoss == nil then s.autoBoss = true end
     if s.autoBuy == nil then s.autoBuy = true end
+    if s.lang == nil then s.lang = "auto" end   -- V8 : "auto" | "fr" | "en" (appliqué au /reload)
 
     -- migration V1 -> V2 : les boss tués de la V1 comptent pour les hauts faits et déblocages
     if db.version < 2 then
@@ -293,7 +295,7 @@ local function RestoreTrial()
 end
 
 local function ZoneName(zoneDef, zone)
-    return zoneDef and zoneDef.name or ("Zone " .. tostring(zone))
+    return zoneDef and zoneDef.name or L["Zone %s"]:format(tostring(zone))
 end
 
 -- -> CurrentEnemy + zoneName, mobKills, zoneSize, bossEnds, canChallenge
@@ -309,7 +311,7 @@ function F:GetEnemy()
     e.trial = TrialActive() or nil   -- V6 : combat d'essai
     if e.mythic then   -- V5 : course mythique en cours
         e.mythic = self:MythicInfo()
-        e.zoneName = e.dungeonDef and e.dungeonDef.name or "Donjon mythique"
+        e.zoneName = e.dungeonDef and e.dungeonDef.name or L["Donjon mythique"]
         e.bossEnds = nil
     end
     return e
@@ -329,12 +331,12 @@ end
 -- (points faibles, chrono, coût, incantations), mais sans effet durable. -> ok, raison
 function F:StartBossTrial()
     local db = self.db
-    if not db then return false, "Pas encore chargé." end
-    if InMythic() then return false, "Impossible pendant une clé mythique." end
-    if db.fighting == "boss" or TrialActive() then return false, "Un combat de boss est déjà en cours." end
+    if not db then return false, L["Pas encore chargé."] end
+    if InMythic() then return false, L["Impossible pendant une clé mythique."] end
+    if db.fighting == "boss" or TrialActive() then return false, L["Un combat de boss est déjà en cours."] end
     db.trialBoss = { zone = db.zone, mobKills = db.mobKills, fighting = db.fighting, enemyHP = db.enemyHP }
     self:StartBossFight()
-    self:Print("Combat d'essai : vise les points faibles ! (aucun effet sur ta progression)")
+    self:Print(L["Combat d'essai : vise les points faibles ! (aucun effet sur ta progression)"])
     return true
 end
 
@@ -376,7 +378,7 @@ local function CheckBossTimer(now)
         local enemy = F:GetEnemy()
         RestoreTrial()
         F:Fire("BOSS_FAILED", enemy, true)
-        F:Print("Combat d'essai : le boss t'échappe.")
+        F:Print(L["Combat d'essai : le boss t'échappe."])
         return
     end
     if now >= bossEnds then
@@ -530,7 +532,7 @@ function F:GetResource()
     local c = type(skin.color) == "table" and skin.color or { 0.20, 0.45, 1.00 }
     return {
         cur = CurRes(max), max = max, regen = regen, cost = cost,
-        name = skin.name or "Mana",
+        name = skin.name or L["Mana"],
         color = { c[1], c[2], c[3], r = c[1], g = c[2], b = c[3] },
         exhausted = untilT ~= nil,
         exhaustedUntil = untilT,
@@ -694,7 +696,7 @@ function F:HitBossSpot(id)
             RestoreTrial()
             ClearBossSpots()
             self:Fire("BOSS_KILLED", enemy.def, 0, tier, true)   -- 4e argument : essai
-            self:Print("Combat d'essai : boss vaincu !")
+            self:Print(L["Combat d'essai : boss vaincu !"])
         end
         FlushResource(now)
         return dmg
@@ -782,6 +784,16 @@ function F:HardReset()
     self:Fire("GOLD_CHANGED", db.gold)
 end
 
+-- V8 : langue choisie ("auto" | "fr" | "en"), enregistrée dans db.settings.lang, appliquée au /reload.
+-- -> ok, resolved ("fr" | "en") ; false si la valeur est refusée
+function F:SetLanguageSetting(lang)
+    local db = self.db
+    if not db then return false end
+    if lang ~= "auto" and lang ~= "fr" and lang ~= "en" then return false end
+    db.settings.lang = lang
+    return true, ns.ResolveLang(lang)
+end
+
 ---------------------------------------------------------------------------
 -- Boutique, talents
 ---------------------------------------------------------------------------
@@ -810,7 +822,7 @@ end
 
 function F:LearnTalent(id)
     local db = self.db
-    if not db then return false, "Pas encore chargé." end
+    if not db then return false, L["Pas encore chargé."] end
     local ok, reason = ns.Econ.CanLearnTalent(db, id)
     if not ok then return false, reason end
     local spentBefore = db.shardsSpent or 0
@@ -943,7 +955,7 @@ local function WeekIndex() return math.floor(time() / 604800) end
 local function SafeCallName()
     local ok, n = pcall(UnitName, "player")
     if ok and type(n) == "string" and n ~= "" then return n end
-    return "Toi"
+    return L["Toi"]
 end
 
 local function AffixDefs(ids)
@@ -1073,7 +1085,7 @@ end
 -- Parangon / Ascension / reliques -----------------------------------------
 function F:LearnParagon(id)
     local db = self.db
-    if not db then return false, "Pas encore chargé." end
+    if not db then return false, L["Pas encore chargé."] end
     local spentBefore = db.shardsSpent or 0
     local ok, reason = ns.Econ.LearnParagon(db, id)
     if not ok then return false, reason end
@@ -1102,7 +1114,7 @@ end
 
 function F:LearnRelic(id)
     local db = self.db
-    if not db then return false, "Pas encore chargé." end
+    if not db then return false, L["Pas encore chargé."] end
     local ok, reason = ns.Econ.CanLearnRelic(db, id)
     if not ok then return false, reason end
     local spentBefore = db.relicsSpent or 0
@@ -1139,14 +1151,14 @@ end
 
 local function StartMythicRun(force, test)
     local db = F.db
-    if not db then return false, "Pas encore chargé." end
-    if db.mythic.run then return false, "Une clé est déjà en cours." end
+    if not db then return false, L["Pas encore chargé."] end
+    if db.mythic.run then return false, L["Une clé est déjà en cours."] end
     if not force and not ns.Econ.MythicUnlocked(db) then
-        return false, string.format("Atteins la zone %d pour débloquer les mythiques.", (ns.Data.MYTHIC or {}).unlockZone or 20)
+        return false, L["Atteins la zone %d pour débloquer les mythiques."]:format((ns.Data.MYTHIC or {}).unlockZone or 20)
     end
-    if db.fighting ~= "mob" then return false, "Termine d'abord le combat de boss." end
+    if db.fighting ~= "mob" then return false, L["Termine d'abord le combat de boss."] end
     local dungeons = ns.Data.DUNGEONS or {}
-    if #dungeons == 0 then return false, "Aucun donjon disponible." end
+    if #dungeons == 0 then return false, L["Aucun donjon disponible."] end
     local dungeon = dungeons[math.random(1, #dungeons)]
     local key = db.mythic.key
     local affixDefs = ns.Econ.MythicAffixes(key, WeekIndex())
@@ -1171,7 +1183,7 @@ function F:AbandonMythic()
     ns.Econ.AbandonMythic(db)
     mythicStart = nil
     self:Fire("MYTHIC_END", false, run, db.mythic.key - run.key,
-        { gold = 0, items = 0, abandoned = true, test = run.test or nil, label = run.test and "Course d'essai" or nil })
+        { gold = 0, items = 0, abandoned = true, test = run.test or nil, label = run.test and L["Course d'essai"] or nil })
     self:Fire("GOLD_CHANGED", db.gold)
     return true
 end
@@ -1241,7 +1253,7 @@ local function NGEntry(level)
     local c = NG_COLORS[level] or NG_RED
     return {
         level = level,
-        label = level == 0 and "Normal" or ("NG+" .. level),
+        label = level == 0 and L["Normal"] or L["NG+%d"]:format(level),
         hpMult = ns.Econ.NGHpMult(level),            -- PV des mobs (et des boss, qui en héritent)
         bossMult = ns.Econ.NGBossMult(level),        -- PV des boss (avec NG.bossHpMult)
         mythicMult = ns.Econ.NGMythicMult(level),    -- PV des mythiques
@@ -1386,9 +1398,9 @@ local function CheckMythicIdle(now)
     local test, key = run.test, run.key
     F:AbandonMythic()
     if test then
-        F:Print("Course d'essai interrompue : le boss a été atteint fenêtre fermée.")
+        F:Print(L["Course d'essai interrompue : le boss a été atteint fenêtre fermée."])
     else
-        F:Print(string.format("Clé +%d abandonnée : le boss a été atteint fenêtre fermée (clé -1, progression restaurée).", key))
+        F:Print(L["Clé +%d abandonnée : le boss a été atteint fenêtre fermée (clé -1, progression restaurée)."]:format(key))
     end
 end
 
@@ -1475,6 +1487,9 @@ function handlers.ADDON_LOADED(name)
     if type(FlyAndForgeDB) ~= "table" then FlyAndForgeDB = {} end
     ApplyDefaults(FlyAndForgeDB)
     F.db = FlyAndForgeDB
+    -- V8 : langue fixée pour la session, puis Data traduite en place (rien n'est affiché avant)
+    ns.SetLanguage(F.db.settings.lang)
+    if ns.Data and ns.Data.Localize then ns.Data.Localize() end
     effCache = nil
     frame:UnregisterEvent("ADDON_LOADED")
 end
@@ -1482,7 +1497,7 @@ end
 function handlers.PLAYER_LOGIN()
     if not F.db then return end
     if not ns.Data or not ns.Econ then
-        F:Print("données manquantes (Data.lua ou Economy.lua ne s'est pas chargé).")
+        F:Print(L["données manquantes (Data.lua ou Economy.lua ne s'est pas chargé)."])
         return
     end
     skinCache = nil   -- faction et classe sont connues à partir d'ici

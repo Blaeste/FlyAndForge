@@ -1,5 +1,6 @@
 -- Fly & Forge : bouton sur la minimap (clic gauche = ouvrir, glisser = déplacer autour de la minimap)
 local ADDON, ns = ...
+local L = ns.L
 local MM = {}            -- surtout PAS « Minimap » : masquerait la frame globale Minimap
 ns.Minimap = MM
 
@@ -26,24 +27,24 @@ local function Tooltip(owner)
         -- V2 : temps mort × buffs (GetMults) et effets agrégés (GetEffects), s'ils existent
         local eff = ns.F.GetEffects and ns.F:GetEffects() or nil
         if ns.F.GetMults then mult = ns.F:GetMults() or mult end
-        GameTooltip:AddDoubleLine("Or", ns.UI.Num(db.gold) .. " po", 0.7, 0.7, 0.7, 1, 0.82, 0.35)
-        GameTooltip:AddDoubleLine("Production", "+" .. ns.UI.Num(ns.Econ.GPS(db, mult, eff)) .. " po/s", 0.7, 0.7, 0.7, 1, 1, 1)
+        GameTooltip:AddDoubleLine(L["Or"], L["%s po"]:format(ns.UI.Num(db.gold)), 0.7, 0.7, 0.7, 1, 0.82, 0.35)
+        GameTooltip:AddDoubleLine(L["Production"], L["+%s po/s"]:format(ns.UI.Num(ns.Econ.GPS(db, mult, eff))), 0.7, 0.7, 0.7, 1, 1, 1)
         local names = {}
         for _, info in ipairs(ns.UI.BONUS_INFO) do
             if active[info.key] then
                 local m = (ns.Data.BONUS and ns.Data.BONUS[info.key] or 1) + ((eff and eff.bonus and eff.bonus[info.key]) or 0)
-                names[#names + 1] = info.label .. " ×" .. ns.UI.Mult(m)
+                names[#names + 1] = L["%s ×%s"]:format(L[info.label], ns.UI.Mult(m))
             end
         end
         if #names > 0 then
-            GameTooltip:AddDoubleLine("Bonus", table.concat(names, ", "), 0.7, 0.7, 0.7, 0.3, 0.85, 0.54)
+            GameTooltip:AddDoubleLine(L["Bonus"], table.concat(names, ", "), 0.7, 0.7, 0.7, 0.3, 0.85, 0.54)
         else
-            GameTooltip:AddDoubleLine("Bonus", "aucun", 0.7, 0.7, 0.7, 0.56, 0.58, 0.66)
+            GameTooltip:AddDoubleLine(L["Bonus"], L["aucun"], 0.7, 0.7, 0.7, 0.56, 0.58, 0.66)
         end
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Clic gauche : ouvrir / fermer", 1, 1, 1)
-    GameTooltip:AddLine("Glisser : déplacer le bouton", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(L["Clic gauche : ouvrir / fermer"], 1, 1, 1)
+    GameTooltip:AddLine(L["Glisser : déplacer le bouton"], 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end
 

@@ -1,11 +1,16 @@
 ## Interface: 16001, 120105, 120107
 ## Title: Fly & Forge
-## Notes: Idle game de garnison et de raids : ta garnison produit pendant tes vols, tes trajets et tes files d'attente.
-## Version: 0.7.5-alpha
+## Notes: Garrison and raid idle game: your garrison keeps producing while you fly, travel and wait in queues.
+## Notes-frFR: Idle game de garnison et de raids : ta garnison produit pendant tes vols, tes trajets et tes files d'attente.
+## Version: 0.8.0-alpha
 ## SavedVariables: FlyAndForgeDB, FlyAndForgeLog
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## AddonCompartmentFunc: FlyAndForge_OnCompartmentClick
 
+Locale.lua
+Locales\enUS_Core.lua
+Locales\enUS_UI.lua
+Locales\enUS_Data.lua
 Data.lua
 Loot.lua
 Economy.lua
