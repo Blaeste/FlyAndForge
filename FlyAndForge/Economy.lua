@@ -688,6 +688,8 @@ end
 -- V6.1 (marge réelle ramenée d'environ ×4 à ×2) : vrai seulement si, en touchant la MOITIÉ des points
 -- pendant tout le chrono, on fait 1,2 fois ses PV :
 -- BossSpotDamage × (chrono / intervalle moyen) × 0,5 ≥ BossHP × 1,2
+-- V7.6 : jugé sur les PV NORMAUX, sans le plancher minHits (il suit la puissance du joueur : 34 points × 1,2
+-- demandaient 55 s de chrono, donc aucun boss n'était jamais gagnable). Les combats joués gardent le plancher.
 Econ.AUTO_WIN_MARGIN = 1.2
 Econ.AUTO_WIN_HIT_RATIO = 0.5
 function Econ.CanAutoWinBoss(db, mult, eff)
@@ -697,7 +699,7 @@ function Econ.CanAutoWinBoss(db, mult, eff)
     if interval <= 0 then interval = 0.675 end
     local spots = Econ.BossTimer(db, eff) / interval
     local dmg = Econ.BossSpotDamage(db, mult, eff) * spots * Econ.AUTO_WIN_HIT_RATIO
-    return dmg >= Econ.BossFightHP(db, mult, eff) * Econ.AUTO_WIN_MARGIN   -- V7.2 : avec le plancher
+    return dmg >= Econ.BossHP(ZoneOf(db), Econ.NGLevel(db)) * Econ.AUTO_WIN_MARGIN
 end
 
 -- V7.2 : plancher de PV d'un boss = BOSS_SPOTS.minHits × dégâts d'un point (non critique, non doré)

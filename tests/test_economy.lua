@@ -1600,7 +1600,8 @@ test("V7.2 : plancher de PV des boss (BOSS_SPOTS.minHits), figé au démarrage",
         db.buildings.peon = 1e6
         eq(Econ.CanAutoWinBoss(db, 1), true, "10 points x 1,2 < moitié de 44 points : gagnable")
         FAKE.BOSS_SPOTS = { minHits = 20 }
-        eq(Econ.CanAutoWinBoss(db, 1), false, "20 points x 1,2 > 22 : CanAutoWinBoss utilise le plancher")
+        eq(Econ.CanAutoWinBoss(db, 1), true, "V7.6 : CanAutoWinBoss ignore le plancher (PV normaux)")
+        approx(Econ.BossFightHP(db, 1), spot * 20, "V7.6 : les combats joués gardent le plancher")
         db = newDB()
         Econ.StartMythic(db, "dm", {}, 100)
         db.mythic.run.fighting = "boss"
@@ -1749,6 +1750,7 @@ test("V3 Core : migration v1 (bossIndex 8), login, défi, chrono, callbacks", fu
     local STUBS = {
         CreateFrame = NewFrame,
         time = function() return 5000000 end,
+        GetLocale = function() return "frFR" end,
         GetTime = function() return clock end,
         C_Timer = { NewTicker = function(_, fn) if not tickFn then tickFn = fn end return {} end },
         DEFAULT_CHAT_FRAME = { AddMessage = function() end },
@@ -1757,7 +1759,9 @@ test("V3 Core : migration v1 (bossIndex 8), login, défi, chrono, callbacks", fu
     for k, v in pairs(STUBS) do _G[k] = v end
     local ok, err = pcall(function()
         ns.Data = FAKE
-        local loaded, why = load("Core.lua")
+        local loaded, why = load("Locale.lua")                -- V8 : ns.SetLanguage (français = clés)
+        assert(loaded, why)
+        loaded, why = load("Core.lua")
         assert(loaded, why)
         _G.FlyAndForgeLog = nil
         loaded, why = load("Telemetry.lua")                   -- V6.1 : le journal suit tout le test
@@ -1816,14 +1820,17 @@ test("V3 Core : migration v1 (bossIndex 8), login, défi, chrono, callbacks", fu
         end
         fire("PLAYER_LOGIN")
         eq(db.fighting, "mob", "login : plus de boss") eq(db.mobKills, 10, "100/100") eq(db.enemyHP, nil, "PV pleins")
-        eq(events[#events].name, "READY", "READY")
+        local function last(name)                              -- dernier évènement de ce nom (RESOURCE_CHANGED s'intercale)
+            for i = #events, 1, -1 do if events[i].name == name then return events[i] end end
+        end
+        assert(last("READY"), "READY")
         local e = F:GetEnemy()
         eq(e.kind, "mob", "GetEnemy") eq(e.zoneName, "Zone Deux", "zoneName") eq(e.zoneSize, 10, "zoneSize")
         eq(e.mobKills, 10, "mobKills") eq(e.bossEnds, nil, "pas de chrono") eq(e.canChallenge, true, "canChallenge")
 
         eq(F:ChallengeBoss(), true, "défi")
-        eq(db.fighting, "boss", "combat de boss") eq(events[#events].name, "BOSS_CHALLENGE", "BOSS_CHALLENGE")
-        eq(events[#events].args[2], 1030, "bossEnds = GetTime() + 30")
+        eq(db.fighting, "boss", "combat de boss") assert(last("BOSS_CHALLENGE"), "BOSS_CHALLENGE")
+        eq(last("BOSS_CHALLENGE").args[2], 1030, "bossEnds = GetTime() + 30")
         eq(F:GetEnemy().bossEnds, 1030, "GetEnemy().bossEnds") eq(F:GetEnemy().canChallenge, false, "plus de défi")
         eq(F:ChallengeBoss(), false, "pas deux défis")
 
@@ -2236,6 +2243,68 @@ test("V3 Core : migration v1 (bossIndex 8), login, défi, chrono, callbacks", fu
         db.buildings = {}
         shown = true
 
+        -- V7.6 : garnison seule (fenêtre fermée) : une seule récompense, même si le joueur arrive juste après
+        do
+            local spots = FAKE.BOSS_SPOTS
+            FAKE.BOSS_SPOTS = { minHits = 34 }                  -- plancher réel : ne doit plus bloquer la garnison
+            shown = false
+            local function setup()
+                F:HardReset()
+                db = F.db
+                db.buildings.peon = 1000
+                db.mobKills, db.fighting, db.enemyHP, events = 10, "mob", nil, {}
+                F:InvalidateEffects()
+            end
+            local function count(name)
+                local n = 0
+                for _, ev in ipairs(events) do if ev.name == name then n = n + 1 end end
+                return n
+            end
+            setup()
+            clock = clock + 100                                 -- clock avance : pas de délai d'échec en cours
+            local before, reward = db.gold, Econ.BossGold(1)
+            tickFn()
+            eq(db.zone, 2, "garnison : zone 1 battue") eq(count("BOSS_KILLED"), 1, "un seul BOSS_KILLED")
+            eq(count("ZONE_CHANGED"), 1, "un seul ZONE_CHANGED") eq(count("BOSS_CHALLENGE"), 0, "pas de combat joué")
+            for _, ev in ipairs(events) do
+                if ev.name == "BOSS_KILLED" then eq(ev.args[5], true, "auto") approx(ev.args[2], reward, "or normal du boss") end
+            end
+            assert(db.gold >= before + reward, "or reçu")
+            eq(db.counters.bossKillsTotal, 1, "1 boss compté") eq(db.counters.maxZone, 2, "record de zone + 1")
+            local gold1 = db.gold
+            eq(F:ChallengeBoss(), false, "bouton Défier juste après : refusé") eq(db.zone, 2, "zone inchangée")
+            eq(F:HitBossSpot(1), nil, "clic sur un point faible juste après : refusé") eq(db.gold, gold1, "aucun or en plus")
+            shown = true                                        -- la fenêtre s'ouvre au tick suivant
+            db.buildings = {}
+            F:InvalidateEffects()
+            clock = clock + 0.2
+            tickFn()
+            eq(count("BOSS_KILLED"), 1, "fenêtre ouverte juste après : pas de 2e récompense") eq(db.fighting, "mob", "farm")
+
+            setup()                                             -- combat lancé par le joueur, puis fenêtre fermée
+            eq(F:ChallengeBoss(), true, "combat joué lancé")
+            assert(db.bossMaxHP > Econ.BossHP(1), "le combat joué garde le plancher")
+            shown = false
+            clock = clock + 6
+            tickFn()
+            eq(db.fighting, "boss", "la garnison n'intervient pas dans un combat en cours") eq(count("BOSS_KILLED"), 0, "rien donné")
+            clock = clock + 60
+            tickFn()                                            -- chrono dépassé : échec, puis 20 s d'attente
+            eq(count("BOSS_FAILED"), 1, "échec") eq(db.zone, 1, "pas de kill juste après l'échec")
+            clock = clock + 25
+            tickFn()
+            eq(count("BOSS_KILLED"), 1, "20 s après : battu par la garnison, une fois") eq(db.zone, 2, "zone 2")
+
+            setup()                                             -- fenêtre ouverte : toujours un combat joué
+            shown = true
+            clock = clock + 6
+            tickFn()
+            eq(db.fighting, "boss", "fenêtre ouverte : combat joué, pas la garnison") eq(count("BOSS_KILLED"), 0, "rien donné")
+            FAKE.BOSS_SPOTS = spots
+            F:HardReset()
+            db = F.db
+        end
+
         -- V6.1 : journal (Telemetry.lua) : entrées attendues, snapshot, tampon circulaire, survit au HardReset
         local T = ns.Telemetry
         fire("PLAYER_LOGOUT")
@@ -2253,11 +2322,13 @@ test("V3 Core : migration v1 (bossIndex 8), login, défi, chrono, callbacks", fu
             assert(byEv[ev], "entrée « " .. ev .. " » absente du journal")
         end
         assert(bossRes.kill and bossRes.fail and bossRes.auto, "boss : kill, fail et auto")
+        eq(bossRes.auto.by, "garrison", "V7.6 : by = garrison") assert(bossRes.auto.hpMax > 0, "V7.6 : PV normaux notés")
+        eq(bossRes.kill.by, "player", "V7.6 : by = player")
         assert(bossRes["kill-essai"] and bossRes["fail-essai"], "boss d'essai : trial = true")
         assert(bossRes.kill.shown >= 1 and bossRes.kill.hit >= 1, "points apparus et touchés comptés")
         assert(bossRes.kill.hpMax and bossRes.kill.hpMax > 0, "hpMax")
         assert(mythRes.timed and mythRes.abandon, "mythique : timed et abandon")
-        assert(type(mythRes.timed.affixes) == "string", "affixes \\"id,id\\"")
+        assert(type(mythRes.timed.affixes) == "string", "affixes « id,id »")
         local buyEntry
         for _, en in ipairs(logT.entries) do if en.ev == "buy" and en.kind == "building" then buyEntry = en end end
         assert(buyEntry and buyEntry.n >= 1 and buyEntry.cost > 0, "achat regroupé (n, coût)")
@@ -2552,11 +2623,13 @@ if REAL_DATA then
                 boss = true, bonus = true, rare = true, offline = true, spell = true, weak = true,
                 resource = true, crit = true, mobGold = true, bossTimer = true, loot = true,   -- + V4
                 shards = true, relics = true, startZone = true, startGold = true, keepUpgrades = true,
-                autoBuy = true, mythic = true }   -- + V5
+                autoBuy = true, mythic = true, cap = true, slots = true }   -- + V5
             local buildingIds = {}
             for _, b in ipairs(D.BUILDINGS) do buildingIds[b.id] = true end
-            local function checkEffect(e, where)
+            local checkEffect
+            function checkEffect(e, where)
                 assert(type(e) == "table", where .. " : effect manquant")
+                if e[1] then for _, x in ipairs(e) do checkEffect(x, where) end return end   -- V7 : liste d'effets
                 assert(EFFECT_TYPES[e.type], where .. " : type d'effet inconnu « " .. tostring(e.type) .. " »")
                 if e.type == "building" then assert(buildingIds[e.target], where .. " : target inconnu") end
                 if e.type == "synergy" then
@@ -2669,7 +2742,7 @@ if REAL_DATA then
                 boss = true, bonus = true, rare = true, offline = true, spell = true, weak = true,
                 resource = true, crit = true, mobGold = true, bossTimer = true, loot = true,
                 shards = true, relics = true, startZone = true, startGold = true, keepUpgrades = true,
-                autoBuy = true, mythic = true }
+                autoBuy = true, mythic = true, cap = true, slots = true }
             local function checkEffect(e, w)
                 assert(type(e) == "table" and EFFECT_TYPES[e.type], w .. " : effet invalide (" .. tostring(e and e.type) .. ")")
             end

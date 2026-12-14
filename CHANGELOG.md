@@ -1,0 +1,22 @@
+# Changelog
+
+## 0.8.1-alpha
+
+### Changed
+- Your garrison now defeats easy bosses on its own while the window is closed. Whether it can win is judged on the boss's normal health. Before, the check used the raised health of the fights you play yourself, so the garrison never won.
+- It stops at the first boss that is too strong for it, and every zone still needs its 100 mobs first.
+- Bosses you fight yourself are unchanged: same health, same timer, same rewards.
+- One message tells you which boss your garrison defeated and which zone you reached.
+
+### Fixed
+- If the boss window was hidden while the boss death animation was playing (entering combat, hiding the interface), it might not open again until a reload.
+
+### Progress log
+- Boss entries now say who fought: the garrison, you, or nobody (no weak spot hit).
+
+Your save carries over as is.
+
+## 0.8.0-alpha
+
+### Added
+- Full English interface. The addon follows the language of your game client (English or French).

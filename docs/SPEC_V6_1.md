@@ -20,7 +20,7 @@ FlyAndForgeLog = {
 | `logout` | zone, gold, total | PLAYER_LOGOUT |
 | `snap` | zone, mob (mobKills), gold, total (totalGold), life (lifetimeGold), gps (GPS avec le multiplicateur courant), click (valeur du clic), res, resMax, clicks, shown (fenêtre ouverte), bonus ("taxi,mount,…" ou ""), combat (bool), mythic (clé si une course est en cours, sinon nil) | toutes les **60 s** en jeu |
 | `zone` | zone (nouvelle), dur (secondes passées dans la précédente), idle (vrai si le boss a été tué instantanément en idle) | ZONE_CHANGED |
-| `boss` | zone, result = "kill"\|"fail"\|"auto", dur, shown (points apparus), hit (points touchés), golden, exhaust (nombre d'épuisements pendant le combat), interrupts, castsMissed, hpMax, trial (bool) | fin de chaque combat de boss (zone et essai) |
+| `boss` | zone, result = "kill"\|"fail"\|"auto", dur, shown (points apparus), hit (points touchés), golden, exhaust (nombre d'épuisements pendant le combat), interrupts, castsMissed, hpMax, trial (bool) ; V7.6 : by = "garrison" (battu par la garnison, result = "auto", hpMax = PV normaux) \| "player" (au moins un point touché) \| "none" (aucun point touché), seen (points apparus fenêtre de boss visible) | fin de chaque combat de boss (zone et essai) |
 | `mythic` | key, dungeon, result = "timed"\|"late"\|"abandon", dur, timer, keyDelta, affixes ("id,id"), mobsDur (temps pour les mobs), bossDur, trial | fin de course |
 | `prestige` | shards (gagnés), total (or cumulé), zone, dur (depuis le dernier prestige ou le reset) | PRESTIGE |
 | `ascend` | relics, shards, dur | ASCENDED |

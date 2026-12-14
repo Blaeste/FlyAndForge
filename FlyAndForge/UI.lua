@@ -4568,16 +4568,24 @@ function UI:BuildBossFrame()
     da:SetToAlpha(0)
     da:SetStartDelay(2.6)                            -- mort (~1 s) puis pose morte ~2 s avant le fondu
     da:SetDuration(0.6)
-    die:SetScript("OnFinished", function()
+    local function EndDeath()
+        bf.dying = false                             -- avant Hide : OnHide ne doit rien refaire
         bf:Hide()
         bf:SetAlpha(1)
-        bf.dying = false
         bf.curDef = nil
         bf.fallback:SetDesaturated(false)
         bf.fallback:SetVertexColor(1, 1, 1)
         if bf.fallAg then bf.fallAg:Stop() end
-    end)
+    end
+    die:SetScript("OnFinished", EndDeath)
     bf.die = die
+    -- masquée en pleine mort (combat, Alt+Z) : OnFinished peut ne jamais venir ; sans cette remise à zéro,
+    -- `dying` resterait vrai et la fenêtre de boss ne se rouvrirait plus avant un /reload
+    bf:SetScript("OnHide", function()
+        if not bf.dying then return end
+        die:Stop()
+        EndDeath()
+    end)
     -- repli icône : elle se grise et tombe en s'effaçant (animation de région, protégée)
     local okF, fall = pcall(bf.fallback.CreateAnimationGroup, bf.fallback)
     if okF and fall then
@@ -5408,15 +5416,24 @@ if F and F.RegisterCallback then
     end)
     F:RegisterCallback("ZONE_CHANGED", function(zone, zoneName)
         local e = DB() and GetEnemy(DB())
-        UI:Toast(L["Nouvelle zone : %s"]:format(zoneName or L["Zone %s"]:format(tostring(zone or "?"))), (e and e.icon) or UI.ICON, C.accent, 5)
+        local zn = zoneName or L["Zone %s"]:format(tostring(zone or "?"))
+        local gk = UI.garrisonKill                   -- boss battu par la garnison : un seul message pour les deux
+        UI.garrisonKill = nil
+        if gk then
+            UI:Toast(L["Garnison : %s vaincu, +%s po\nNouvelle zone : %s"]:format(gk.name, Num(gk.reward), zn), gk.icon, C.gold, 6)
+        else
+            UI:Toast(L["Nouvelle zone : %s"]:format(zn), (e and e.icon) or UI.ICON, C.accent, 5)
+        end
         Req()
     end)
 
-    F:RegisterCallback("BOSS_KILLED", function(def, reward, tier, trial)
+    F:RegisterCallback("BOSS_KILLED", function(def, reward, tier, trial, auto)
         UI:BossFrameDeath()                          -- animation de mort puis fermeture de la fenêtre de boss
         local st = UI:FightStop()
+        if auto then st = nil end                    -- garnison : pas les compteurs d'un combat précédent (clé mythique)
         trial = trial or (st and st.trial)
         local name, icon = Label("boss", def)
+        UI.garrisonKill = auto and { name = name or L["Boss"], icon = icon, reward = reward or 0 } or nil
         local line = FightLine(st)
         if trial then
             -- combat d'essai : ni or ni progression -> pas de « +0 po »

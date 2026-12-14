@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  WoW Forever private server · modern client (Interface 16001) · <b>alpha 0.8.0</b> · English and French
+  WoW Forever private server · modern client (Interface 16001) · <b>alpha 0.8.1</b> · English and French
 </p>
 
 ![Fly & Forge](gallery/01-garrison.png)
@@ -31,7 +31,7 @@ Fly & Forge turns the dead time of an MMO into progress. Buy buildings that mint
 
 ## Installation
 
-1. Download `FlyAndForge-0.8.0-alpha.zip` from the [Releases](../../releases) page.
+1. Download `FlyAndForge-0.8.1-alpha.zip` from the [Releases](../../releases) page.
 2. Close WoW completely.
 3. Extract the `FlyAndForge` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
    You should get `...\Interface\AddOns\FlyAndForge\FlyAndForge.toc` (not a doubled `FlyAndForge\FlyAndForge` folder).

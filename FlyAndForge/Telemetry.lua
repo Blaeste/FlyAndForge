@@ -195,12 +195,15 @@ F:RegisterCallback("BOSS_CHALLENGE", function(enemy, bossEnds, trial)
         start = Now(), zone = enemy and enemy.zone, hpMax = enemy and enemy.maxHP, trial = trial and true or false,
         hpFloor = enemy and enemy.hpFloor and true or false,   -- V7.2
         resFull = true,                                         -- V7.2 : ressource remise au max au démarrage
-        shown = 0, hit = 0, golden = 0, exhaust = 0, interrupts = 0, castsMissed = 0,
+        shown = 0, seen = 0, hit = 0, golden = 0, exhaust = 0, interrupts = 0, castsMissed = 0,
     }
 end)
 
 F:RegisterCallback("BOSS_SPOT_SHOW", function()
-    if fight then fight.shown = fight.shown + 1 end
+    if not fight then return end
+    fight.shown = fight.shown + 1
+    local bf = ns.UI and ns.UI.bossFrame   -- V7.6 : seen = points apparus fenêtre de boss visible
+    if bf and bf.IsVisible and bf:IsVisible() then fight.seen = fight.seen + 1 end
 end)
 
 F:RegisterCallback("BOSS_SPOT_HIDE", function(spot, hit)
@@ -216,14 +219,19 @@ F:RegisterCallback("BOSS_CAST_END", function(interrupted, cast, healed)
     if interrupted then fight.interrupts = fight.interrupts + 1 elseif healed then fight.castsMissed = fight.castsMissed + 1 end
 end)
 
+-- V7.6 : by = qui a mené le combat. "garrison" : battu par la garnison (result = "auto", hpMax = PV normaux) ;
+-- "player" : au moins un point touché ; "none" : aucun point touché (fenêtre refermée en plein combat, absence)
 local function EndFight(result, zone)
     local f = fight
     fight = nil
+    local auto, hpMax = result == "auto", f and f.hpMax or nil
+    if auto and ns.Econ and DB() then hpMax = ns.Econ.BossHP(zone, ns.Econ.NGLevel(DB())) end
     T:Log("boss", {
         zone = (f and f.zone) or zone, result = result, dur = f and Round(Now() - f.start, 0.1) or 0,
         shown = f and f.shown or 0, hit = f and f.hit or 0, golden = f and f.golden or 0,
         exhaust = f and f.exhaust or 0, interrupts = f and f.interrupts or 0, castsMissed = f and f.castsMissed or 0,
-        hpMax = f and f.hpMax or nil, trial = f and f.trial or false, hpFloor = f and f.hpFloor or false, resFull = f and f.resFull or false,
+        by = auto and "garrison" or (f and f.hit > 0 and "player" or "none"), seen = f and f.seen or 0,   -- V7.6
+        hpMax = hpMax, trial = f and f.trial or false, hpFloor = f and f.hpFloor or false, resFull = f and f.resFull or false,
         ver = DataVersion(), addon = AddonVersion() or "?",   -- V7.5
     })
 end

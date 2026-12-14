@@ -482,6 +482,7 @@ E["Le boss arrive : %d s pour le vaincre !"] = "The boss is here: %ds to defeat 
 E["Combat d'essai : échec"] = "Practice fight: failed"
 E["Échec : le boss s'est enfui, farme et réessaie !"] = "Failed: the boss got away, farm and try again!"
 E["Nouvelle zone : %s"] = "New zone: %s"
+E["Garnison : %s vaincu, +%s po\nNouvelle zone : %s"] = "Garrison: %s defeated, +%s g\nNew zone: %s"
 E[" (%d/%d points)"] = " (%d/%d points)"
 E["Combat d'essai terminé : victoire"] = "Practice fight over: victory"
 E[" en %s"] = " in %s"

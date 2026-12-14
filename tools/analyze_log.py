@@ -21,8 +21,6 @@ import os
 import sys
 from collections import defaultdict
 
-# Chemin du journal : variable d'environnement FAF_LOG, sinon le fichier passé en argument.
-# Exemple : <WoW>\_forever_\WTF\Account\<COMPTE>\SavedVariables\FlyAndForge.lua
 DEFAULT_PATH = os.environ.get("FAF_LOG", "FlyAndForge.lua")
 
 # Cibles d'équilibrage (en-tête de Data.lua V6 et SPEC_V6 §5). Modifiables ici.
@@ -306,6 +304,7 @@ def num(v, d=0):
 class Flags:
     def __init__(self):
         self.items = []
+        self.fresh = True   # le journal contient le début de la partie
 
     def add(self, section, level, msg):
         self.items.append((section, level, msg))
@@ -354,6 +353,34 @@ def clock(t):
         return datetime.datetime.fromtimestamp(float(t)).strftime("%d/%m %H:%M")
     except Exception:
         return "?"
+
+
+def unplayed(b):
+    """Combat de boss sans joueur : échec sans un seul point touché (fenêtre refermée, absence)."""
+    return b.get("result") == "fail" and num(b.get("hit")) == 0
+
+
+def played(b):
+    """Vrai combat joué : ni essai, ni kill de la garnison (« auto »), ni combat sans joueur."""
+    return (b.get("ev") == "boss" and not b.get("trial") and b.get("result") in ("kill", "fail")
+            and not unplayed(b))
+
+
+def starts_fresh(entries):
+    """Le journal contient-il le début de la partie ? Faux si le tampon circulaire (6000 entrées) a effacé
+    les premières, ou si le journal a été activé en cours de partie : la 1re entrée située n'est pas en
+    zone 1, NG 0, sans prestige ni Ascension."""
+    for e in entries:
+        if e.get("ev") in ("prestige", "ascend"):
+            return False
+        if e.get("ev") == "snap" and num(e.get("life")) > num(e.get("total")) * 1.01 + 1:
+            return False                                   # or à vie > or du cycle : prestige ou Ascension déjà faits
+        if e.get("ev") in ("login", "snap"):
+            return (num(e.get("zone"), 1) <= 1 and num(e.get("ng")) == 0
+                    and num(e.get("prestiges")) == 0 and num(e.get("ascensions")) == 0)
+        if e.get("ev") == "zone" and num(e.get("zone"), 1) > 2:
+            return False
+    return True
 
 
 def prepare(log, use_all):
@@ -417,6 +444,9 @@ def analyze(entries, flags):
     if not entries:
         w("Aucune entrée : active le journal (/ff log on) et joue un peu.")
         return out
+    if not flags.fresh:
+        w(f"Journal incomplet : il commence le {clock(entries[0].get('t'))}, en cours de partie (les entrées plus anciennes ont été "
+          "effacées) : les mesures de début de partie ne sont pas calculées.")
     vers = versions(entries)
     w("Versions de l'équilibrage :" + (f"  (filtre --ver {flags.ver})" if getattr(flags, "ver", None) else ""))
     for v, p0, p1, n, t0, t1 in vers:
@@ -446,6 +476,8 @@ def analyze(entries, flags):
     first_pres = next((e["_play"] for e in entries if e.get("ev") in ("prestige", "ascend")), None)
     def zone_at(seconds):
         # 1re partie seulement (les cibles valent « sans prestige »)
+        if not flags.fresh:
+            return "incomplet"
         if first_pres is not None and first_pres < seconds:
             return "prestige"
         if play_total < seconds:
@@ -456,11 +488,13 @@ def analyze(entries, flags):
                 best = num(e.get("zone"))
         return best
     z1, z2 = zone_at(3600), zone_at(7200)
-    show = lambda z: "-" if z is None else ("prestige avant" if z == "prestige" else str(z))
+    show = lambda z: "-" if z is None else {"prestige": "prestige avant", "incomplet": "hors du journal"}.get(z, str(z))
     w(f"1re partie : zone à 1 h de jeu : {show(z1)}   |   à 2 h : {show(z2)}")
     tol = TARGETS["zone_tolerance"]
     for label, val, tgt in (("zone à 1 h (1re partie)", z1, TARGETS["zone_at_1h"]), ("zone à 2 h (1re partie)", z2, TARGETS["zone_at_2h"])):
-        if val == "prestige":
+        if val == "incomplet":
+            flags.add("zones", "?", f"{label} : début de partie absent du journal, cible non mesurable")
+        elif val == "prestige":
             flags.add("zones", "?", f"{label} : prestige fait avant, cible non mesurable")
         else:
             flags.check_range("zones", label, val, tgt - tol, tgt + tol)
@@ -496,13 +530,21 @@ def analyze(entries, flags):
     bosses = [b for b in by_ev["boss"] if not b.get("trial")]
     trials = [b for b in by_ev["boss"] if b.get("trial")]
     if bosses:
-        res = defaultdict(int)
-        for b in bosses:
-            res[b.get("result")] += 1
-        fought = [b for b in bosses if b.get("result") in ("kill", "fail")]
+        fought = [b for b in bosses if played(b)]
+        alone = [b for b in bosses if unplayed(b)]
+        auto = [b for b in bosses if b.get("result") == "auto"]
         kills = [b for b in bosses if b.get("result") == "kill"]
-        w(f"Combats : {len(bosses)}  (victoires {res['kill']}, échecs {res['fail']}, kills auto en idle {res['auto']})"
+        w(f"Combats joués : {len(fought)}  (victoires {len(kills)}, échecs {len(fought) - len(kills)})"
           + (f"  |  essais : {len(trials)}" if trials else ""))
+        w(f"Battus par la garnison seule : {len(auto)}" + (f"  (zones {min(num(b.get('zone')) for b in auto)} à "
+          f"{max(num(b.get('zone')) for b in auto)})" if auto else ""))
+        if alone:
+            w(f"Combats sans aucun point touché (joueur sans doute absent ; exclus des échecs et de la précision) : {len(alone)}  "
+              f"({', '.join(clock(b.get('t')) for b in alone[-4:])}{' : les 4 derniers' if len(alone) > 4 else ''})")
+        blind = [b for b in alone if num(b.get("seen")) >= 20]
+        if blind:
+            flags.add("boss", "à vérifier", f"{len(blind)} combat(s) avec la fenêtre de boss visible et aucun point touché : "
+                      "joueur absent, ou points faibles qui ne réagissent pas ?")
         shown = sum(num(b.get("shown")) for b in fought)
         hit = sum(num(b.get("hit")) for b in fought)
         w(f"Précision sur les points faibles : {hit}/{shown} ({pct(hit, shown)})  |  points dorés : "
@@ -610,10 +652,13 @@ def analyze(entries, flags):
             w(f"{i:>3} {'+' + str(p.get('_ng', 0)):>5} {num(p.get('zone')):>5} {num(p.get('shards')):>7} {fmt_num(p.get('total')):>12} "
               f"{fmt_dur(p.get('dur')):>13} {fmt_dur(p['_play'] - last):>13}")
             last = p["_play"]
-        flags.check_range("prestige", "zone du 1er prestige", num(pres[0].get("zone")), *TARGETS["first_prestige_zone"],
-                          low_is="trop tôt", high_is="trop tard")
-        flags.check_range("prestige", "éclats du 1er prestige", num(pres[0].get("shards")), *TARGETS["first_prestige_shards"],
-                          low_is="trop peu", high_is="trop")
+        if flags.fresh:
+            flags.check_range("prestige", "zone du 1er prestige", num(pres[0].get("zone")), *TARGETS["first_prestige_zone"],
+                              low_is="trop tôt", high_is="trop tard")
+            flags.check_range("prestige", "éclats du 1er prestige", num(pres[0].get("shards")), *TARGETS["first_prestige_shards"],
+                              low_is="trop peu", high_is="trop")
+        else:
+            flags.add("prestige", "?", "1er prestige de la partie absent du journal : cibles non mesurables")
     else:
         w("Aucun prestige pour l'instant.")
     for a in by_ev["ascend"]:
@@ -662,9 +707,9 @@ def analyze(entries, flags):
         for e in es:
             if e["_play"] - t0 <= 3600 and e.get("zone") is not None and e.get("ev") != "prestige":
                 z1h = num(e.get("zone"))
-        if t1 - t0 < 3600:
+        if t1 - t0 < 3600 or (ng == ngs[0] and not flags.fresh):   # cycle trop court, ou début absent du journal
             z1h = None
-        bz = [b for b in es if b.get("ev") == "boss" and not b.get("trial") and b.get("result") in ("kill", "fail")
+        bz = [b for b in es if played(b)
               and num(b.get("zone")) >= TARGETS["boss_curve_zone"]]
         bk = sum(1 for b in bz if b.get("result") == "kill")
         my = [m for m in es if m.get("ev") == "mythic" and not m.get("trial")]
@@ -695,7 +740,7 @@ def analyze(entries, flags):
             es = [e for e in entries if e.get("_ver") == v]
             zs = [num(e.get("zone")) for e in es if e.get("ev") == "zone"]
             late_v = [num(e.get("dur")) / 60 for e in es if e.get("ev") == "zone" and num(e.get("zone"), 0) - 1 >= 15 and e.get("dur")]
-            bf = [b for b in es if b.get("ev") == "boss" and not b.get("trial") and b.get("result") in ("kill", "fail")
+            bf = [b for b in es if played(b)
                   and num(b.get("zone")) >= zc]
             bk = [b for b in bf if b.get("result") == "kill"]
             my = [m for m in es if m.get("ev") == "mythic" and not m.get("trial")]
@@ -761,6 +806,7 @@ def main(argv):
         return 1
     entries = prepare(log, use_all)
     flags = Flags()
+    flags.fresh = starts_fresh(entries)
     if only_ver:
         present = [v for v, *_ in versions(entries)]
         want = UNKNOWN_VER if only_ver.lower() in ("inconnue", "unknown", "?") else only_ver

@@ -2,6 +2,7 @@
 -- Chargeable hors du jeu avec loadfile(path)("FlyAndForge", ns).
 --
 ---------------------------------------------------------------------------
+-- V7.6 : la garnison bat seule les boss faciles, jugés sur leurs PV normaux (Econ.CanAutoWinBoss). Aucun chiffre changé.
 -- V7.5 : mythiques, plancher des boss, pente tardive (journal de 1 h 14, 294 entrées).
 --   ATTENTION : tout le journal tourne en V7.3. Dernier /reload à 17:11, V7.4 écrite à 17:29, aucune connexion
 --   ensuite. Preuves : PV des boss de zone (hpMax) cohérents avec lateGrowth 1,6 ; mobs d'une clé +10 tués en
@@ -359,7 +360,7 @@ ns.Data = D
 
 -- Version de l'équilibrage, loguée par le moteur (champ `ver`). À INCRÉMENTER à chaque recalage
 -- (7.6, 7.7…) : tools/analyze_log.py découpe le journal par version.
-D.VERSION = "7.5"
+D.VERSION = "7.6"
 
 ---------------------------------------------------------------------------
 -- Bâtiments et paliers

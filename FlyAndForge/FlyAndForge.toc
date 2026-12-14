@@ -2,7 +2,7 @@
 ## Title: Fly & Forge
 ## Notes: Garrison and raid idle game: your garrison keeps producing while you fly, travel and wait in queues.
 ## Notes-frFR: Idle game de garnison et de raids : ta garnison produit pendant tes vols, tes trajets et tes files d'attente.
-## Version: 0.8.0-alpha
+## Version: 0.8.1-alpha
 ## SavedVariables: FlyAndForgeDB, FlyAndForgeLog
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## AddonCompartmentFunc: FlyAndForge_OnCompartmentClick
