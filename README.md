@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  WoW Forever private server · modern client (Interface 16001) · <b>alpha 0.8.1</b> · English and French
+  WoW Forever private server · modern client (Interface 16001) · <b>alpha 0.8.2</b> · English and French
 </p>
 
 ![Fly & Forge](gallery/01-garrison.png)
@@ -23,7 +23,7 @@ Fly & Forge turns the dead time of an MMO into progress. Buy buildings that mint
 
 - **Garrison**: 8 buildings with tier milestones and level caps, character upgrades (click power, resource, crit, spells, weak points), a shop with dozens of upgrades, offline earnings
 - **Dead time bonus**: flight path ×3, mount ×1.5, LFG or battleground queue ×2, crafting and fishing ×2
-- **Combat**: endless zones (100 mobs, then a boss), 10 iconic bosses from Hogger to Deathwing, weak points with a 30-second timer, casts to interrupt, rare mobs, 4 spells and a class-themed click resource
+- **Combat**: endless zones (100 mobs, then a boss), 10 iconic bosses from Hogger to Deathwing, weak points with a 30-second timer, casts to interrupt, rare mobs, 4 spells and a class-themed click resource; while the window is closed, your garrison beats the bosses it is strong enough for
 - **Mythic dungeons**: timed keys, weekly affixes, key upgrades (unlocked at zone 20)
 - **Loot**: 14 equipment slots, 4 rarities, item levels, 6 sets with 2- and 4-piece bonuses, a 24-slot bag
 - **Progression**: prestige for Titan Shards, 23 talents (War, Trade, Travel), harder NG+ cycles, Ascension relics, Paragon ranks, 37 achievements, a collection of mounts, pets and titles
@@ -31,8 +31,8 @@ Fly & Forge turns the dead time of an MMO into progress. Buy buildings that mint
 
 ## Installation
 
-1. Download `FlyAndForge-0.8.1-alpha.zip` from the [Releases](../../releases) page.
-2. Close WoW completely.
+1. Download `FlyAndForge-0.8.2-alpha.zip` from the [Releases](../../releases) page.
+2. Close WoW completely (also when updating: `/reload` does not load new images).
 3. Extract the `FlyAndForge` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
    You should get `...\Interface\AddOns\FlyAndForge\FlyAndForge.toc` (not a doubled `FlyAndForge\FlyAndForge` folder).
 4. Start the game, enable **Fly & Forge** in the AddOns list, then click the minimap button or type `/ff`.
@@ -49,7 +49,7 @@ Fly & Forge turns the dead time of an MMO into progress. Buy buildings that mint
 | `/ff minimap` | Show or hide the minimap button |
 | `/ff combat` | Hide the window in combat (toggle) |
 | `/ff boss` | Challenge the zone boss (after 100 mobs) |
-| `/ff autoboss` | Start the boss automatically at the 100th mob (toggle) |
+| `/ff autoboss` | Automatic boss at the 100th mob, garrison included (toggle) |
 | `/ff mythic` | Start your mythic key, or show the current run |
 | `/ff abandon` | Abandon the mythic run (key -1) |
 | `/ff auto` | Toggle auto-buy (needs the Tireless Workers relic) |

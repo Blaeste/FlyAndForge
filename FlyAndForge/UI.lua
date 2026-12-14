@@ -8,7 +8,9 @@ ns.UI = UI
 local Kit = {}
 UI.Kit = Kit
 
-UI.ICON = "Interface\\Icons\\INV_Misc_Coin_02"
+UI.ICON = "Interface\\Icons\\INV_Misc_Coin_02"        -- pièce du jeu : or et icône par défaut des messages
+UI.LOGO = "Interface\\AddOns\\FlyAndForge\\Logo"      -- Logo.tga : logo carré (titre, réglages, infobulle), jamais recadré
+UI.LOGO_ROUND = UI.LOGO .. "Round"                  -- LogoRound.tga : version ronde, pour le bouton minimap
 
 -- Géométrie compacte (toutes les hauteurs de la fenêtre se déduisent d'ici)
 local W = 400
@@ -1200,7 +1202,12 @@ function UI:BuildHeader(f)
 
     local idAnchor = avFrame or crest
     local title = Text(header, 14)
-    title:SetPoint("TOPLEFT", idAnchor, "TOPRIGHT", IsWow() and 10 or 8, avFrame and -3 or 1)
+    title:SetPoint("TOPLEFT", idAnchor, "TOPRIGHT", (IsWow() and 10 or 8) + 24, avFrame and -3 or 1)
+    -- logo à gauche du titre : simple texture, elle ne prend pas la souris (on peut glisser la fenêtre dessus)
+    local logo = header:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture(UI.LOGO)
+    logo:SetSize(18, 18)
+    logo:SetPoint("RIGHT", title, "LEFT", -6, 0)
     if IsWow() then title:SetFont(FRIZ, 13, "") end
     Themed(function()
         if IsWow() then
@@ -2878,7 +2885,11 @@ function UI:BuildSoundPanel(f)
     self.soundPanel = p
 
     local title = Section(p, L["RÉGLAGES"])
-    title:SetPoint("TOPLEFT", 10, -8)
+    local logo = p:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture(UI.LOGO)
+    logo:SetSize(18, 18)
+    logo:SetPoint("TOPLEFT", 10, -5)
+    title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
     local x = CreateFrame("Button", nil, p)
     x:SetSize(16, 16)
     x:SetPoint("TOPRIGHT", -5, -5)

@@ -17,7 +17,7 @@ end
 local function Tooltip(owner)
     local db = DB()
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
-    GameTooltip:AddLine("|T" .. ns.UI.ICON .. ":16|t Fly & Forge")
+    GameTooltip:AddLine("|T" .. ns.UI.LOGO .. ":18|t Fly & Forge")
     if db and ns.Econ then
         local mult, active = 1, {}
         if ns.F.GetBonusMult then
@@ -59,11 +59,10 @@ function MM:Create()
     b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
     local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture(ns.UI.ICON)
-    icon:SetSize(20, 20)
+    icon:SetTexture(ns.UI.LOGO_ROUND)    -- image entière, sans recadrage : elle est déjà ronde
+    icon:SetSize(21, 21)
     icon:SetPoint("TOPLEFT", 6, -5)
-    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    b.icon = icon
+    b.icon = icon                        -- lu par MiniDock
 
     local border = b:CreateTexture(nil, "OVERLAY")
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")

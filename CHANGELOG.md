@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2-alpha
+
+### Changed
+- New logo: the grumpy winged anvil, on the minimap button, its tooltip, the addon list, the title bar and the settings panel.
+
+Restart the game completely after updating: `/reload` does not load the new images.
+
 ## 0.8.1-alpha
 
 ### Changed
