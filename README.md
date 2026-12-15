@@ -5,7 +5,7 @@
 <h1 align="center">Fly & Forge</h1>
 
 <p align="center">
-  <b>An idle garrison game inside World of Warcraft.</b><br>
+  <b>An idle garrison minigame inside World of Warcraft.</b><br>
   Your garrison produces gold while you fly, ride, queue, craft, fish, and even while you are logged out.
 </p>
 
@@ -13,7 +13,7 @@
   WoW Forever private server · modern client (Interface 16001) · <b>alpha 0.8.2</b> · English and French
 </p>
 
-![Fly & Forge](gallery/01-garrison.png)
+![Garrison and boss fight](gallery/ff-1-garrison.png)
 
 ## What it is
 
@@ -68,6 +68,12 @@ Fly & Forge turns the dead time of an MMO into progress. Buy buildings that mint
 Fly & Forge is in **alpha**. Balance changes often and progress may be reset between versions. Feedback is very welcome: open an issue and tell what felt too slow, too fast, confusing or buggy.
 
 Everything is stored locally in SavedVariables (`FlyAndForgeDB`, `FlyAndForgeLog`). The addon sends nothing over the network.
+
+## Screenshots
+
+| Talents | Achievements | Collection |
+|---|---|---|
+| ![Talents](gallery/ff-2-talents.png) | ![Achievements](gallery/ff-3-achievements.png) | ![Collection](gallery/ff-4-collection.png) |
 
 ## License
 
