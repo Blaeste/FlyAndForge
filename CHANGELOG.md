@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.3-alpha
+
+### Fixed (Retail)
+- Druids in travel, flight or aquatic form now get the mount bonus while moving, like on a mount.
+- Dracthyr using Soar also get the mount bonus (not yet tested in game).
+- The click spell icon now reads your specialization through the newer game function, with the old one and your class icon as fallbacks.
+- Taxi and mount checks no longer risk a Lua error if the game hides a value from addons.
+
+Nothing changes on WoW Forever. Your save carries over as is.
+
 ## 0.8.2-alpha
 
 ### Changed

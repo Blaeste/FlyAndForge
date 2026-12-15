@@ -4223,15 +4223,36 @@ local function SpellEntry(e)
     return nil
 end
 
+-- V8.3 : id de la spécialisation active. Essaie C_SpecializationInfo (Retail récent), puis les anciennes
+-- fonctions globales (Forever, anciens clients) ; nil si aucune ne répond (l'appelant prend l'icône de classe).
+local function CurrentSpecID()
+    local CSI = C_SpecializationInfo
+    local pairsToTry = {
+        { CSI and CSI.GetSpecialization, CSI and CSI.GetSpecializationInfo },
+        { GetSpecialization, GetSpecializationInfo },
+    }
+    for _, p in ipairs(pairsToTry) do
+        local getIdx, getInfo = p[1], p[2]
+        if getIdx and getInfo then
+            local ok, specID = pcall(function()
+                local idx = getIdx()
+                if type(idx) ~= "number" or (issecretvalue and issecretvalue(idx)) then return nil end
+                local id = getInfo(idx)
+                if type(id) ~= "number" or (issecretvalue and issecretvalue(id)) then return nil end
+                return id
+            end)
+            if ok and specID then return specID end
+        end
+    end
+    return nil
+end
+
 function UI:GetClickSpell()
     local Data = ns.Data or {}
     local entry
-    if GetSpecialization and GetSpecializationInfo and type(Data.SPEC_SPELLS) == "table" then
-        local okI, idx = pcall(GetSpecialization)
-        if okI and idx then
-            local okS, specID = pcall(GetSpecializationInfo, idx)
-            if okS and specID then entry = SpellEntry(Data.SPEC_SPELLS[specID]) end
-        end
+    if type(Data.SPEC_SPELLS) == "table" then
+        local specID = CurrentSpecID()
+        if specID then entry = SpellEntry(Data.SPEC_SPELLS[specID]) end
     end
     if not entry and type(Data.CLASS_SPELLS) == "table" then
         local skin = ns.F and ns.F.GetSkin and ns.F:GetSkin()

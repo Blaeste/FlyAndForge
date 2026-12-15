@@ -60,12 +60,42 @@ end
 ---------------------------------------------------------------------------
 -- Détections (chacune renvoie un booléen ; les erreurs comptent comme « non »)
 ---------------------------------------------------------------------------
+-- V8.3 : vrai seulement si fn(...) renvoie exactement true. L'appel ET la comparaison sont dans le pcall,
+-- et une valeur secrète (Retail, Midnight) compte comme « non » au lieu de lever une erreur.
+local function TrueFlag(fn, ...)
+    if not fn then return false end
+    local ok, r = pcall(function(...)
+        local v = fn(...)
+        return not isSecret(v) and v == true
+    end, ...)
+    return ok and r == true
+end
+
+-- V8.3 : formes du druide qui valent une monture (GetShapeshiftFormID) :
+-- 3 = voyage, 4 = aquatique, 27 = vol rapide, 29 = vol
+local DRUID_TRAVEL_FORMS = { [3] = true, [4] = true, [27] = true, [29] = true }
+local function InTravelForm()
+    if not GetShapeshiftFormID then return false end
+    local ok, r = pcall(function()
+        local id = GetShapeshiftFormID()
+        return id ~= nil and not isSecret(id) and DRUID_TRAVEL_FORMS[id] == true
+    end)
+    return ok and r == true
+end
+
+-- V8.3 : vol à dos de dragon sans monture (Envol du Dracthyr) : C_PlayerInfo.GetGlidingInfo() dit qu'on plane.
+-- Absent sur Forever : la fonction n'existe pas et la détection renvoie simplement « non ».
+local function Soaring()
+    if not (C_PlayerInfo and C_PlayerInfo.GetGlidingInfo) then return false end
+    local ok, r = pcall(function()
+        local isGliding = C_PlayerInfo.GetGlidingInfo()
+        return not isSecret(isGliding) and isGliding == true
+    end)
+    return ok and r == true
+end
+
 local function DetectTaxi()
-    if UnitOnTaxi then
-        local ok, v = pcall(UnitOnTaxi, "player")
-        return ok and v == true
-    end
-    return false
+    return TrueFlag(UnitOnTaxi, "player")
 end
 
 local function IsMovingNow()
@@ -86,11 +116,8 @@ end
 
 local function DetectMount(onTaxi)
     if onTaxi then return false end               -- taxi et monture s'excluent
-    local mounted = false
-    if IsMounted then
-        local ok, v = pcall(IsMounted)
-        mounted = ok and v == true
-    end
+    -- V8.3 : la forme de voyage / de vol du druide et l'Envol du Dracthyr comptent comme une monture
+    local mounted = TrueFlag(IsMounted) or InTravelForm() or Soaring()
     if not mounted then return false end
     if IsMovingNow() then lastMoving = now() end
     return now() - lastMoving <= MOUNT_GRACE
