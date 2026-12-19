@@ -75,6 +75,10 @@ Everything is stored locally in SavedVariables (`FlyAndForgeDB`, `FlyAndForgeLog
 |---|---|---|
 | ![Talents](gallery/ff-2-talents.png) | ![Achievements](gallery/ff-3-achievements.png) | ![Collection](gallery/ff-4-collection.png) |
 
+## More addons from the same author
+
+- [Bag Rat](https://github.com/Blaeste/BagRat): bags, bank and inventory sorting, with quest items marked keep or toss.
+
 ## License
 
 MIT © Blaeste
