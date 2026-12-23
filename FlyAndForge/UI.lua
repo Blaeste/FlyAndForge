@@ -18,6 +18,7 @@ local W, MAX_W, MAX_H = 440, 640, 1000
 local BAR_H, CLICK_H = 18, 44
 local TOGGLE_H, ROW_H = 30, 46      -- bascule Garnison / Personnage, lignes de liste
 local SCENE_MIN, SCENE_MAX = 120, 188
+local PORTRAIT = 54                -- portrait encadré du joueur, dans la scène
 local BAND_H = 46                  -- scène réduite à une bande quand un autre onglet est ouvert
 local BAND_BTN_W = 132             -- bouton de défi (ou chrono) logé dans la bande
 local RAIL_BTN, RAIL_STEP, RAIL_Y = 44, 48, 83   -- icônes des onglets, contre le bord droit
@@ -1403,9 +1404,9 @@ function UI:BuildPills()
     local wow = IsWow()
     local bar = CreateFrame("Frame", nil, self.header)
     bar:SetSize(BONUS_ICON, BONUS_ICON)
-    if wow then bar:SetPoint("LEFT", self.ngBadge, "RIGHT", 6, 0) else bar:SetPoint("TOPRIGHT", -(GEO.moderne.pad - 1), -40) end
     bar:SetFrameLevel(self.header:GetFrameLevel() + 3)
     self.pillBar = bar
+    self:PlacePills()
     local function New(color)
         local b = MiniIcon(bar, BONUS_ICON)
         b:SetBorderColor(color[1], color[2], color[3], 1)
@@ -1425,6 +1426,17 @@ function UI:BuildPills()
         self.badges[info.key] = b
     end
     for i = 1, MAX_BUFF_PILLS do self.buffPills[i] = New(C.class) end
+end
+
+-- place des bonus : au-dessus du portrait quand la scène est entière, dans l'en-tête quand elle est réduite à une bande
+function UI:PlacePills()
+    local bar = self.pillBar
+    if not bar then return end
+    bar:ClearAllPoints()
+    bar.onScene = self.avatarFrame ~= nil and not self.band
+    if bar.onScene then bar:SetPoint("BOTTOMRIGHT", self.avatarFrame, "TOPRIGHT", 0, 4)
+    elseif IsWow() then bar:SetPoint("LEFT", self.ngBadge, "RIGHT", 6, 0)
+    else bar:SetPoint("TOPRIGHT", self.header, "TOPRIGHT", -(GEO.moderne.pad - 1), -40) end
 end
 
 -- 4 sorts à droite de la ligne de clic : icône, recharge, temps restant ; le reste en infobulle
@@ -1524,6 +1536,59 @@ function UI:SpellTooltip(s)
     Tooltip(s, lines)
 end
 
+-- Modèle de boss dans une ModelScene : le jeu y donne la taille réelle du modèle (GetActiveBoundingBox), donc la caméra se
+-- place à la bonne distance pour tous. Avec un PlayerModel, le recul dépendait de l'ordre de chargement (caméra dans le
+-- modèle au 1er affichage) et d'une caméra propre à chaque modèle (Ragnaros minuscule). Le cadre renvoyé porte les
+-- méthodes de PlayerModel que la scène utilise ; nil si le client n'a pas ModelScene (repli : PlayerModel).
+local FIT_FOV, FIT_PAD = 0.6, 1.1
+local function BossScene(parent)
+    local ok, ms = pcall(CreateFrame, "ModelScene", nil, parent)
+    if not ok or not ms or not ms.CreateActor then return nil end
+    local okA, actor = pcall(ms.CreateActor, ms)
+    if not okA or not actor or not actor.SetModelByCreatureDisplayID or not actor.GetActiveBoundingBox then
+        ms:Hide()
+        return nil
+    end
+    -- cadre la caméra sur le modèle ; false tant qu'il n'est pas chargé
+    function ms:Fit()
+        local okB, lo, hi, z, x2, y2, z2 = pcall(actor.GetActiveBoundingBox, actor)
+        if type(lo) == "number" and z2 then lo, hi = { x = lo, y = hi, z = z }, { x = x2, y = y2, z = z2 } end   -- selon le client
+        if not okB or type(lo) ~= "table" or type(hi) ~= "table" then return false end
+        local fw, fh = ms:GetWidth() or 0, ms:GetHeight() or 0
+        local w, tall, deep = hi.y - lo.y, hi.z - lo.z, hi.x - lo.x
+        if fw < 1 or fh < 1 or tall <= 0 then return false end
+        local asp = fw / fh
+        local tanV = math.tan(FIT_FOV / 2) / math.sqrt(1 + asp * asp)     -- l'angle du jeu est celui de la diagonale
+        local dist = math.max(tall / 2, w / 2 / asp) / tanV * FIT_PAD + deep / 2
+        return (pcall(function()
+            ms:SetCameraFieldOfView(FIT_FOV)
+            ms:SetCameraNearClip(math.max(0.05, dist / 100))
+            ms:SetCameraFarClip(dist * 4 + 50)
+            ms:SetCameraPosition((lo.x + hi.x) / 2 + dist, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2)
+            ms:SetCameraOrientationByYawPitchRoll(math.pi, 0, 0)
+        end))
+    end
+    local setAlpha = ms.SetAlpha
+    function ms:SetAlpha(a) setAlpha(ms, a); if actor.SetAlpha then actor:SetAlpha(a) end end
+    function ms:ClearModel() actor:ClearModel() end
+    function ms:SetDisplayInfo(id) actor:SetModelByCreatureDisplayID(id) end
+    function ms:GetModelFileID() return actor:GetModelFileID() end
+    function ms:SetAnimation(id) actor:SetAnimation(id) end
+    function ms:SetFacing(a) actor:SetYaw(a) end
+    ms:SetScript("OnSizeChanged", function() ms:Fit() end)
+    pcall(actor.SetScript, actor, "OnAnimFinished", function() if ms.onAnimFinished then ms.onAnimFinished(ms) end end)
+    -- créature sans displayId connu : un modèle caché demande au jeu lequel utiliser
+    local okP, probe = pcall(CreateFrame, "PlayerModel", nil, parent)
+    if okP and probe and probe.SetCreature and probe.GetDisplayInfo then
+        probe:SetSize(2, 2)
+        probe:SetPoint("TOPLEFT")
+        probe:SetAlpha(0)
+        ms.probe = probe
+        function ms:SetCreature(npcId) probe:SetCreature(npcId) end
+    end
+    return ms
+end
+
 -- Scène : le boss de la zone en 3D, son nom, sa zone ; le mob en cours en bas à gauche, l'avatar du joueur en bas à droite.
 -- Un modèle 3D est un cadre : il passe devant les textes de son parent. Les textes vivent donc dans `over`, plus haut.
 function UI:BuildScene(f)
@@ -1556,12 +1621,17 @@ function UI:BuildScene(f)
     stage:SetPoint("BOTTOMRIGHT", -1, 1)
     stage:SetFrameLevel(sc:GetFrameLevel() + 1)
     sc.stage = stage
-    local okM, model = pcall(CreateFrame, "PlayerModel", nil, stage)
-    if okM and model and model.ClearModel then
+    local model = BossScene(stage)
+    if not model then
+        local okM, pm = pcall(CreateFrame, "PlayerModel", nil, stage)
+        model = okM and pm or nil
+    end
+    if model and model.ClearModel then
         model:SetPoint("TOPLEFT", 0, -14)
         model:SetPoint("BOTTOMRIGHT")
         -- fin d'animation : au repos, ou pose morte figée (Dead) après la mort
-        model:SetScript("OnAnimFinished", function(m) pcall(m.SetAnimation, m, sc.dying and ANIM.dead or ANIM.stand) end)
+        local function Rest(m) pcall(m.SetAnimation, m, sc.dying and ANIM.dead or ANIM.stand) end
+        if model.Fit then model.onAnimFinished = Rest else model:SetScript("OnAnimFinished", Rest) end
         sc.model = model
     end
     sc.fallback = stage:CreateTexture(nil, "ARTWORK")
@@ -1601,6 +1671,21 @@ function UI:BuildScene(f)
     bossGlow.ag = Pulse(bossGlow, 0.25, 0.85, nil, 0.6)
     bossGlow:Hide()
     self.bossGlow = bossGlow
+
+    -- fondus noirs sous les textes (nom du boss en haut, mob en bas) : entre le modèle et l'avatar
+    local fades = CreateFrame("Frame", nil, sc)
+    fades:SetAllPoints()
+    fades:SetFrameLevel(sc:GetFrameLevel() + 4)
+    local function Fade(edge, height, low, high)
+        local t = fades:CreateTexture(nil, "BACKGROUND")
+        t:SetPoint(edge .. "LEFT", 1, edge == "TOP" and -1 or 1)
+        t:SetPoint(edge .. "RIGHT", -1, edge == "TOP" and -1 or 1)
+        t:SetHeight(height)
+        Gradient(t, "VERTICAL", { 0, 0, 0, low }, { 0, 0, 0, high })
+        return t
+    end
+    self.nameFade = Fade("TOP", 56, 0, 0.85)
+    self.mobFade = Fade("BOTTOM", 62, 0.85, 0)
 
     self.bossName = Text(over, 15)
     if wow then self.bossName:SetFont(FRIZ, 14, "") end
@@ -1677,18 +1762,35 @@ function UI:BuildScene(f)
     bi.pop = pop
 
     -- avatar 3D du joueur (V6) : attaque aux clics, joie après un boss
-    local AVW, AVH = 58, 64
+    -- portrait encadré ; montures et mascottes à sa gauche, bonus en cours au-dessus (UI:PlacePills)
+    local AVW, AVH = PORTRAIT, PORTRAIT
     local av = CreateFrame("Frame", nil, sc)
     av:SetSize(AVW, AVH)
-    av:SetPoint("BOTTOMRIGHT", -6, 5)
+    av:SetPoint("BOTTOMRIGHT", -9, 10)
     av:SetFrameLevel(sc:GetFrameLevel() + 6)
+    local avbg = av:CreateTexture(nil, "BACKGROUND")
+    avbg:SetAllPoints()
+    Gradient(avbg, "VERTICAL", { 0.05, 0.05, 0.06, 1 }, { 0.16, 0.15, 0.17, 1 })
     if av.SetClipsChildren then pcall(av.SetClipsChildren, av, true) end
     local okA, am = pcall(CreateFrame, "PlayerModel", nil, av)
     if okA and am and am.SetUnit then
-        am:SetAllPoints()
+        am:SetPoint("TOPLEFT", 2, -2)
+        am:SetPoint("BOTTOMRIGHT", -2, 2)
         am:SetScript("OnAnimFinished", function(m) pcall(m.SetAnimation, m, ANIM.stand) end)
         self.avatar = am
     end
+    -- cadre par-dessus le modèle : bronze (« wow ») ou couleur du skin, filet noir à l'intérieur
+    local rim = CreateFrame("Frame", nil, av)
+    rim:SetAllPoints()
+    rim:SetFrameLevel(av:GetFrameLevel() + 4)
+    Border(rim, C.edge)
+    local inner = CreateFrame("Frame", nil, rim)
+    inner:SetPoint("TOPLEFT", 1, -1)
+    inner:SetPoint("BOTTOMRIGHT", -1, 1)
+    Border(inner, wow and { 0.36, 0.26, 0.12, 1 } or { 0, 0, 0, 0.8 })
+    Themed(function()
+        if wow then rim:SetBorderColor(0.80, 0.62, 0.30, 1) else rim:SetBorderColor(C.class[1], C.class[2], C.class[3], 1) end
+    end)
     self.avatarFrame = av
 
     -- à côté de l'avatar : montures actives (V5, 1 ou 2 en V7 ; elles s'illuminent pendant un bonus griffon / monture)
@@ -1696,7 +1798,7 @@ function UI:BuildScene(f)
     self.mountIcons, self.petIcons = {}, {}
     for i = 1, 2 do
         local mount = MiniIcon(over, 18)
-        mount:SetPoint("BOTTOMRIGHT", -(AVW + 10) - (i - 1) * 22, 34)
+        mount:SetPoint("BOTTOMRIGHT", av, "BOTTOMLEFT", -4 - (i - 1) * 22, 27)
         mount.glow = mount:CreateTexture(nil, "BACKGROUND", nil, -1)
         mount.glow:SetPoint("TOPLEFT", -3, 3)
         mount.glow:SetPoint("BOTTOMRIGHT", 3, -3)
@@ -1710,7 +1812,7 @@ function UI:BuildScene(f)
         end)
         self.mountIcons[i] = mount
         local pet = MiniIcon(over, 18)
-        pet:SetPoint("BOTTOMRIGHT", -(AVW + 10) - (i - 1) * 22, 11)
+        pet:SetPoint("BOTTOMRIGHT", av, "BOTTOMLEFT", -4 - (i - 1) * 22, 4)
         local wig = pet:CreateAnimationGroup()
         wig:SetLooping("BOUNCE")
         local hop = wig:CreateAnimation("Translation")
@@ -3424,6 +3526,10 @@ function UI:Relayout(keep)
         sc.stage:SetShown(not band)
         if not band then sc.curDef = nil end         -- modèle rechargé : il a pu changer pendant qu'il était caché
         self.avatarFrame:SetShown(not band)
+        self.nameFade:SetShown(not band)
+        self:PlacePills()
+        self.pillsActive = self.pillsActive or {}
+        self:RefreshPills(self.pillsActive)
         if not band then self:RefreshAvatar() end
         if self.weak:IsShown() then self:PlaceWeakSpot() end   -- la place a changé sous la cible
     end
@@ -3534,9 +3640,11 @@ end
 -- Rafraîchissement
 ---------------------------------------------------------------------------
 function UI:RefreshPills(active)
-    local bar, wow = self.pillBar, IsWow()
+    self.pillsActive = active
+    local bar = self.pillBar
+    local wow = IsWow() and not bar.onScene          -- « wow », en-tête : vers la droite ; sinon vers la gauche
     local step, n = BONUS_ICON + 4, 0
-    local room = 9                                   -- « moderne » : sous les boutons, vers la gauche
+    local room = 9
     if wow then                                      -- « wow » : entre la difficulté et l'or/s
         local w = (self.frame:GetWidth() or W) - 78 - (self.ngBadge:GetWidth() or 0) - 6 - TextW(self.gpsText) - 20
         room = math.max(3, math.floor(w / step))
@@ -3739,6 +3847,7 @@ function UI:ShowSceneParts()
     local fight = st == "fight"
     self.zoneCount:SetShown(not band and not fight)
     self.mobCard:SetShown(not band and not fight)
+    self.mobFade:SetShown(not band and not fight)
     self.zoneBar:SetShown(not fight)
     for _, a in ipairs(self.affixIcons) do a:SetShown(a.def ~= nil and not band) end
     for _, m in ipairs(self.mountIcons) do m:SetShown(m.def ~= nil and not band) end
@@ -4136,16 +4245,16 @@ function UI:RefreshAvatar()
     -- anti-flash : invisible pendant le rechargement (SetUnit refait le modèle, ex. en montant ou en changeant
     -- de forme), cadrage appliqué avant et après, puis fondu d'apparition
     m:SetAlpha(0)
-    if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 0.85) end
-    if m.SetCamDistanceScale then pcall(m.SetCamDistanceScale, m, 1.1) end
+    if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 1) end
+    if m.SetCamDistanceScale then pcall(m.SetCamDistanceScale, m, 1) end
     pcall(m.SetUnit, m, "player")
-    if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 0.85) end
-    if m.SetCamDistanceScale then pcall(m.SetCamDistanceScale, m, 1.1) end
+    if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 1) end
+    if m.SetCamDistanceScale then pcall(m.SetCamDistanceScale, m, 1) end
     self.avatarToken = (self.avatarToken or 0) + 1
     local token = self.avatarToken
     C_Timer.After(0.25, function()
         if token ~= self.avatarToken then return end
-        if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 0.85) end
+        if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 1) end
         if UIFrameFadeIn then pcall(UIFrameFadeIn, m, 0.3, 0, 1) else m:SetAlpha(1) end
     end)
 end
@@ -4672,7 +4781,7 @@ end
 -- 3 essais à 0,6 s (le 1er appel lance souvent la mise en cache de la créature), sinon la grosse icône.
 -- scene.modelInfo garde la méthode qui a marché et l'id de fichier (affichés par UI:DebugModel()).
 -- onDone(info) facultatif : appelé une fois le résultat connu.
-local DISPLAY_CHECK, NPC_RETRY, NPC_TRIES = 0.3, 0.6, 3
+local DISPLAY_CHECK, DISPLAY_TRIES, NPC_RETRY, NPC_TRIES = 0.3, 5, 0.6, 3
 
 local function ModelFileID(m)
     if not m or not m.GetModelFileID then return nil end
@@ -4707,6 +4816,7 @@ function UI:LoadBossModel(def, icon, onDone)
     pcall(m.ClearModel, m)
     -- cadrage : boss entier, un peu de recul (appliqué aussi AVANT chaque essai, pas seulement après)
     local function Frame3D()
+        if m.Fit then m:Fit() return end
         if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 0) end
         if m.SetCamDistanceScale then pcall(m.SetCamDistanceScale, m, 1.25) end
         if m.SetPosition then pcall(m.SetPosition, m, 0, 0, 0) end
@@ -4731,6 +4841,7 @@ function UI:LoadBossModel(def, icon, onDone)
     end
     if def and def.displayId then ids[#ids + 1] = def.displayId end
     local npcId = def and def.npcId
+    local known, TryDisplay = {}, nil                -- displayIds déjà essayés
 
     local function TryNpc(n)
         if not (npcId and m.SetCreature) then Fallback() return end
@@ -4738,8 +4849,13 @@ function UI:LoadBossModel(def, icon, onDone)
         pcall(m.SetCreature, m, npcId)
         C_Timer.After(NPC_RETRY, function()
             if token ~= sc.loadToken then return end
-            local fid = ModelFileID(m)
-            if fid then
+            local fid = not m.probe and ModelFileID(m)
+            local okD, shown = false, nil
+            if m.probe then okD, shown = pcall(m.probe.GetDisplayInfo, m.probe) end
+            if okD and shown and shown ~= 0 and not known[shown] then
+                ids[#ids + 1] = shown
+                TryDisplay(#ids, 1)
+            elseif fid then
                 Frame3D()
                 Done(string.format("SetCreature(%s), essai %d", tostring(npcId), n), fid)   -- i18n: ignore (debug /ff debug model)
             elseif n < NPC_TRIES then
@@ -4750,23 +4866,28 @@ function UI:LoadBossModel(def, icon, onDone)
         end)
     end
 
-    local function TryDisplay(i)
+    -- n : passage. Une ModelScene charge en arrière-plan : on revérifie avant d'abandonner cet id
+    function TryDisplay(i, n)
         local id = ids[i]
         if not id or not m.SetDisplayInfo then TryNpc(1) return end
-        info.tried[#info.tried + 1] = "display " .. tostring(id)
-        pcall(m.SetDisplayInfo, m, id)
+        if n == 1 then
+            known[id] = true
+            info.tried[#info.tried + 1] = "display " .. tostring(id)
+            pcall(m.SetDisplayInfo, m, id)
+        end
         C_Timer.After(DISPLAY_CHECK, function()
             if token ~= sc.loadToken then return end
             local fid = ModelFileID(m)
-            if fid then
-                Frame3D()
+            if fid and (not m.Fit or m:Fit()) then
                 Done(string.format("SetDisplayInfo(%s)", tostring(id)), fid)
+            elseif m.Fit and n < DISPLAY_TRIES then
+                TryDisplay(i, n + 1)
             else
-                TryDisplay(i + 1)
+                TryDisplay(i + 1, 1)
             end
         end)
     end
-    TryDisplay(1)
+    TryDisplay(1, 1)
 end
 
 -- /ff debug model : méthode qui a marché et id de fichier du modèle du boss courant (charge-le au besoin)

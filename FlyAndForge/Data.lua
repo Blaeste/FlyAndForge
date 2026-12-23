@@ -143,9 +143,9 @@
 --   La zone de plafond ne bouge pas (c'est le mur de PV qui la fixe) : NG+0..5 à 2 h = 32, 31, 29, 27, 25, 24
 --   (pessimiste), 35, 33, 31, 29, 28, 25 (optimiste), identiques avec et sans plafonds.
 --
---   Modèles 3D : displayId seulement pour Onyxia (8570), Ragnaros (11121), Nefarian (11380),
---   Kel'Thuzad (15945) et Illidan (21135). Un id faux afficherait un AUTRE modèle (GetModelFileID non
---   nul) : pour les autres boss, on garde npcId (SetCreature avec réessais) ; /ff debug model dira quoi corriger.
+--   Modèles 3D : displayIds relevés en jeu sur Forever (planche de tous les boss) ; npcId = secours. C'Thun : son œil
+--   (15589), car le corps (15727) vu de près n'est qu'une masse. Illidan, le roi-liche, Ymiron et Aile de mort
+--   n'existent pas dans le client Forever : icône.
 --
 -- V6 : courbe plus dure (« un peu trop facile »), calée sur la vraie sauvegarde
 --   Vraie sauvegarde V5 : zone 35 après 1 seul prestige (12 éclats), clé +23 en 7 courses (7/7).
@@ -410,12 +410,12 @@ D.BUILDINGS = {
 -- V3 : les PV et récompenses viennent de MOB / BOSS_FIGHT (SPEC_V3 §2). hp et reward
 -- sont gardés pour compatibilité mais ne sont plus lus ; hpMult varie un peu la difficulté.
 D.BOSSES = {   -- ordre de rencontre ; noms FR officiels
-    { id = "hogger",    name = "Lardeur",           icon = I("INV_Misc_Head_Gnoll_01"),             npcId = 448, hpMult = 0.8,  hp = 1500,       reward = 150 },
-    { id = "vancleef",  name = "Edwin VanCleef",    icon = I("Achievement_Boss_EdwinVancleef"),     npcId = 639, hpMult = 0.9,  hp = 7500,       reward = 750 },
+    { id = "hogger",    name = "Lardeur",           icon = I("INV_Misc_Head_Gnoll_01"),             displayId = 384, npcId = 448, hpMult = 0.8,  hp = 1500,       reward = 150 },
+    { id = "vancleef",  name = "Edwin VanCleef",    icon = I("Achievement_Boss_EdwinVancleef"),     displayId = 2029, npcId = 639, hpMult = 0.9,  hp = 7500,       reward = 750 },
     { id = "onyxia",    name = "Onyxia",            icon = I("Achievement_Boss_Onyxia"),            displayId = 8570, npcId = 10184, hpMult = 1.0,  hp = 37500,      reward = 3750 },
     { id = "ragnaros",  name = "Ragnaros",          icon = I("Achievement_Boss_Ragnaros"),          displayId = 11121, npcId = 11502, hpMult = 1.1,  hp = 190000,     reward = 19000 },
     { id = "nefarian",  name = "Nefarian",          icon = I("Achievement_Boss_Nefarion"),          displayId = 11380, npcId = 11583, hpMult = 1.0,  hp = 940000,     reward = 94000 },
-    { id = "cthun",     name = "C'Thun",            icon = I("Achievement_Boss_CThun"),             npcId = 15727, hpMult = 1.15, hp = 4700000,    reward = 470000 },
+    { id = "cthun",     name = "C'Thun",            icon = I("Achievement_Boss_CThun"),             displayId = 15556, npcId = 15589, hpMult = 1.15, hp = 4700000,    reward = 470000 },
     { id = "kelthuzad", name = "Kel'Thuzad",        icon = I("Achievement_Boss_KelThuzad_01"),      displayId = 15945, npcId = 15990, hpMult = 1.1,  hp = 23000000,   reward = 2300000 },
     { id = "illidan",   name = "Illidan Hurlorage", icon = I("Achievement_Boss_Illidan"),           displayId = 21135, npcId = 22917, hpMult = 1.2,  hp = 120000000,  reward = 12000000 },
     { id = "lichking",  name = "Le roi-liche",      icon = I("Achievement_Boss_LichKing"),          npcId = 36597, hpMult = 1.25, hp = 590000000,  reward = 59000000 },
@@ -1273,31 +1273,31 @@ D.MYTHIC = {
 
 D.DUNGEONS = {
     { id = "deadmines", name = "Les Mortemines", icon = I("Achievement_Boss_EdwinVancleef"),
-      boss = { name = "Edwin VanCleef", npcId = 639, icon = I("Achievement_Boss_EdwinVancleef") },
+      boss = { name = "Edwin VanCleef", displayId = 2029, npcId = 639, icon = I("Achievement_Boss_EdwinVancleef") },
       mobs = { { name = "Ouvrier défias", icon = I("INV_Misc_Bandana_03") }, { name = "Pirate défias", icon = I("INV_Misc_Head_Human_01") },
                { name = "Gobelin artificier", icon = I("Achievement_GoblinHead") }, { name = "Golem de moisson", icon = I("INV_Misc_Gear_01") } } },
     { id = "stockade", name = "La Prison", icon = I("Achievement_Boss_Bazil_Thredd"),
-      boss = { name = "Bazil Thredd", npcId = 1716, icon = I("Achievement_Boss_Bazil_Thredd") },
+      boss = { name = "Bazil Thredd", displayId = 1621, npcId = 1716, icon = I("Achievement_Boss_Bazil_Thredd") },
       mobs = { { name = "Prisonnier défias", icon = I("INV_Misc_Bandana_01") }, { name = "Détenu", icon = I("INV_Misc_Head_Human_02") },
                { name = "Insurgé défias", icon = I("INV_Misc_Bandana_03") } } },
     { id = "wailing", name = "Cavernes des Lamentations", icon = I("Achievement_Boss_Mutanus_the_Devourer"),
-      boss = { name = "Mutanus le Dévoreur", npcId = 3654, icon = I("Achievement_Boss_Mutanus_the_Devourer") },
+      boss = { name = "Mutanus le Dévoreur", displayId = 4088, npcId = 3654, icon = I("Achievement_Boss_Mutanus_the_Devourer") },
       mobs = { { name = "Raptor déviant", icon = I("Ability_Hunter_Pet_Raptor") }, { name = "Druide du Croc", icon = I("Spell_Nature_Polymorph") },
                { name = "Crocilisque déviant", icon = I("Ability_Hunter_Pet_Crocolisk") }, { name = "Vipère déviante", icon = I("Ability_Hunter_Pet_WindSerpent") } } },
     { id = "gnomeregan", name = "Gnomeregan", icon = I("Achievement_Boss_Mekgineer_Thermaplugg"),
-      boss = { name = "Mekgénieur Thermojoncteur", npcId = 7800, icon = I("Achievement_Boss_Mekgineer_Thermaplugg") },
+      boss = { name = "Mekgénieur Thermojoncteur", displayId = 6980, npcId = 7800, icon = I("Achievement_Boss_Mekgineer_Thermaplugg") },
       mobs = { { name = "Troggs irradié", icon = I("INV_Misc_Head_Gnome_02") }, { name = "Gnome lépreux", icon = I("Achievement_Character_Gnome_Male") },
                { name = "Robot mécanique", icon = I("INV_Misc_Gear_01") } } },
     { id = "uldaman", name = "Uldaman", icon = I("Achievement_Boss_Archaedas"),
-      boss = { name = "Archaedas", npcId = 2748, icon = I("Achievement_Boss_Archaedas") },
+      boss = { name = "Archaedas", displayId = 5988, npcId = 2748, icon = I("Achievement_Boss_Archaedas") },
       mobs = { { name = "Gardien de pierre", icon = I("Spell_Nature_EarthElemental_Totem") }, { name = "Nain Sombrefer", icon = I("INV_Misc_Head_Dwarf_02") },
                { name = "Trogg Grisebrume", icon = I("INV_Misc_Head_Gnoll_01") } } },
     { id = "maraudon", name = "Maraudon", icon = I("Achievement_Boss_PrincessTheradras"),
-      boss = { name = "Princesse Theradras", npcId = 12201, icon = I("Achievement_Boss_PrincessTheradras") },
+      boss = { name = "Princesse Theradras", displayId = 12292, npcId = 12201, icon = I("Achievement_Boss_PrincessTheradras") },
       mobs = { { name = "Centaure maudit", icon = I("INV_Misc_Head_Centaur_01") }, { name = "Élémentaire de terre", icon = I("Spell_Nature_EarthElemental_Totem") },
                { name = "Insecte de la Fange", icon = I("Spell_Nature_InsectSwarm") } } },
     { id = "brd", name = "Profondeurs de Rochenoire", icon = I("Achievement_Boss_EmperorDagranThaurissan"),
-      boss = { name = "Empereur Dagran Thaurissan", npcId = 9019, icon = I("Achievement_Boss_EmperorDagranThaurissan") },
+      boss = { name = "Empereur Dagran Thaurissan", displayId = 8807, npcId = 9019, icon = I("Achievement_Boss_EmperorDagranThaurissan") },
       mobs = { { name = "Garde Sombrefer", icon = I("INV_Misc_Head_Dwarf_02") }, { name = "Élémentaire de feu", icon = I("Spell_Fire_Elemental_Totem") },
                { name = "Chien du Magma", icon = I("Ability_Hunter_Pet_CoreHound") }, { name = "Golem de guerre", icon = I("Trade_BlackSmithing") } } },
     { id = "utgarde", name = "Cime d'Utgarde", icon = I("Achievement_Boss_KingYmiron"),

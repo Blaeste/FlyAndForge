@@ -10,6 +10,7 @@ local function ok(v, what) if not v then error(what or "faux", 2) end end
 
 local W, rect, ns, F, UI, Econ, db
 local STYLE, ATLAS
+local PREPARE                                     -- facultatif : modifie le faux client avant le chargement de l'addon
 
 local function save(settings)
     settings = settings or {}
@@ -25,6 +26,7 @@ local function boot(s, SW, SH)
     C_Texture = ATLAS and { GetAtlasInfo = function(n)
         return { file = n, leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0, bottomTexCoord = 1 }
     end } or nil
+    if PREPARE then PREPARE() end
     ns = W.Boot(BASE, s or save())
     F, UI, Econ = ns.F, ns.UI, ns.Econ
     db = F.db
@@ -420,6 +422,86 @@ test("bouton Interrompre, onglet verrouillé", function()
     local rail = {}
     for _, c in ipairs(UI.frame._children) do if c.mark and c.dot then rail[#rail + 1] = c end end
     rail[7]._scripts.OnClick(rail[7]); eq(UI.currentTab, "garrison"); rail[2]._scripts.OnClick(rail[2]); eq(UI.currentTab, "shop")
+end)
+
+print("Scène du boss")
+-- faux ModelScene : `boxes[displayId]` = modèles connus du client, avec leur taille ; six nombres ou deux vecteurs
+local function withScene(boxes, vectors, fn)
+    local cam, queue, real = {}, {}, C_Timer
+    PREPARE = function()
+        local create = CreateFrame
+        CreateFrame = function(kind, ...)
+            local f = create(kind, ...)
+            if kind == "ModelScene" then
+                local a = { yaw = 0 }
+                function a:SetModelByCreatureDisplayID(id) self.id = id end
+                function a:ClearModel() self.id = nil end
+                function a:GetModelFileID() return boxes[self.id] and self.id or nil end
+                function a:GetActiveBoundingBox()
+                    local b = boxes[self.id]
+                    if not b then return nil end
+                    if vectors then return { x = b[1], y = b[2], z = b[3] }, { x = b[4], y = b[5], z = b[6] } end
+                    return unpack(b)
+                end
+                function a:SetAnimation() end
+                function a:SetYaw() end
+                function a:SetAlpha() end
+                function a:SetScript() end
+                function f:CreateActor() return a end
+                function f:SetCameraPosition(x, y, z) cam.x, cam.y, cam.z = x, y, z end
+                cam.actor = a
+            end
+            return f
+        end
+        C_Timer = { NewTicker = real.NewTicker, After = function(_, fnc) queue[#queue + 1] = fnc end }
+    end
+    local good, err = pcall(fn, cam, function()
+        for _ = 1, 40 do local q = queue; queue = {}; for _, c in ipairs(q) do c() end end
+    end)
+    PREPARE = nil
+    if not good then error(err, 0) end
+end
+test("modèle du boss : recul selon sa taille, le même cadrage pour un petit et un géant", function()
+    for _, vectors in ipairs({ false, true }) do
+        withScene({ [1] = { -1, -1, 0, 1, 1, 2 }, [2] = { -20, -20, -10, 20, 20, 30 } }, vectors, function(cam, run)
+            boot(); ok(UI.scene.model.Fit, "ModelScene attendue")
+            UI:LoadBossModel({ name = "petit", displayId = 1 }, "i"); run()
+            local d1 = cam.x; ok(d1 and d1 > 1); eq(cam.z, 1, "hauteur de la caméra"); eq(UI.scene.fallback:IsShown(), false)
+            UI:LoadBossModel({ name = "géant", displayId = 2 }, "i"); run()
+            ok(math.abs(cam.x / d1 - 20) < 0.01, "recul proportionnel : " .. tostring(cam.x / d1)); eq(cam.z, 10); clean()
+        end)
+    end
+end)
+test("modèle du boss absent du client : icône, jamais le boss d'avant", function()
+    withScene({ [1] = { -1, -1, 0, 1, 1, 2 } }, false, function(_, run)
+        boot(); UI:LoadBossModel({ name = "connu", displayId = 1 }, "i"); run(); eq(UI.scene.model:IsShown(), true)
+        UI:LoadBossModel({ name = "inconnu", displayId = 99, npcId = 5 }, "ico"); run()
+        eq(UI.scene.model:IsShown(), false); eq(UI.scene.fallback:IsShown(), true); eq(UI.scene.fallback:GetTexture(), "ico"); clean()
+    end)
+end)
+test("créature sans displayId : le modèle caché donne le bon", function()
+    withScene({ [7] = { -1, -1, 0, 1, 1, 2 } }, false, function(cam, run)
+        boot(); UI.scene.model.probe.GetDisplayInfo = function() return 7 end
+        UI:LoadBossModel({ name = "créature", npcId = 5 }, "i"); run()
+        eq(cam.actor.id, 7); eq(UI.scene.modelInfo.fileId, 7); eq(UI.scene.fallback:IsShown(), false); clean()
+    end)
+end)
+test("portrait : encadré, bonus au-dessus, montures et mascottes à gauche, sans se chevaucher", function()
+    boot(); UI:SelectTab("garrison"); UI:RefreshPills({ taxi = true, mount = true })
+    local av, s = rect(UI.avatarFrame), rect(UI.scene)
+    ok(av[1] >= s[1] and av[3] <= s[3] and av[2] >= s[2] and av[4] <= s[4], "portrait hors de la scène")
+    local pill = rect(UI.badges.taxi)
+    ok(pill[4] <= av[2] and pill[3] <= s[3] and pill[2] >= s[2], "bonus au-dessus du portrait")
+    for i = 1, 2 do
+        local m, p = rect(UI.mountIcons[i]), rect(UI.petIcons[i])
+        ok(m[3] <= av[1] and p[3] <= av[1] and m[4] <= p[2], "monture ou mascotte mal placée")
+    end
+    eq(UI.nameFade:IsShown(), true); eq(UI.mobFade:IsShown(), true)
+    -- autre onglet : scène réduite, les bonus repartent dans l'en-tête
+    UI:SelectTab("shop"); eq(UI.nameFade:IsShown(), false); eq(UI.mobFade:IsShown(), false)
+    local h2 = rect(UI.header); pill = rect(UI.badges.taxi)
+    ok(UI.badges.taxi:IsShown() and pill[2] >= h2[2] and pill[4] <= h2[4] + 0.01, "bonus hors de l'en-tête")
+    UI:SelectTab("garrison"); ok(rect(UI.badges.taxi)[4] <= rect(UI.avatarFrame)[2]); clean()
 end)
 
 print(string.format("%d réussis, %d échoués", passed, failures))

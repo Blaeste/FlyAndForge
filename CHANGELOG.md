@@ -8,6 +8,8 @@
 - The best purchase is the first line of the list. Click buys the advised amount, Shift+click 10, Ctrl+click 1.
 - A thin line shows progress to the next milestone of each building.
 - New guided tutorial: 16 short steps shown on the real window, the first time a new player opens it. Skip it any time, replay it from the settings or with /ff tuto. It never buys or starts anything.
+- Boss models are framed from their real size: no more camera stuck inside Onyxia, Ragnaros or C'Thun, no more tiny Ragnaros. C'Thun now shows its eye. Bosses missing from the game client show their icon.
+- Your portrait has a frame, with your mount and pet beside it and active bonuses above it. A soft dark fade keeps boss and mob names readable.
 - Confirmations (Titans' Favor, Ascension, language) are asked inside the window.
 - The window starts at its new default size; its position is kept.
 - Fixed: the tooltip of a shop upgrade that raises production could cause a Lua error.
