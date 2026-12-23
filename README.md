@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  Retail (Midnight, 12.1.7) and WoW Forever (1.60.1) · <b>alpha 0.8.3</b> · English and French
+  Retail (Midnight, 12.1.7) and WoW Forever (1.60.1) · <b>alpha 0.9.0</b> · English and French
 </p>
 
-![Garrison and boss fight](gallery/ff-1-garrison.png)
+![The two window styles, WoW and Modern](gallery/ff-1-window.png)
 
 ## What it is
 
@@ -27,11 +27,12 @@ Fly & Forge turns the dead time of an MMO into progress. Buy buildings that mint
 - **Mythic dungeons**: timed keys, weekly affixes, key upgrades (unlocked at zone 20)
 - **Loot**: 14 equipment slots, 4 rarities, item levels, 6 sets with 2- and 4-piece bonuses, a 24-slot bag
 - **Progression**: prestige for Titan Shards, 23 talents (War, Trade, Travel), harder NG+ cycles, Ascension relics, Paragon ranks, 37 achievements, a collection of mounts, pets and titles
-- **Comfort**: resizable window, scale, modern or WoW style, faction skins, minimap button, Addon Compartment entry, sound settings, hide in combat
+- **Guided tutorial**: 16 short steps on the real window the first time you open it, `/ff tuto` to replay it
+- **Comfort**: compact resizable window, scale, modern or WoW style, faction skins, minimap button, Addon Compartment entry, sound settings, hide in combat
 
 ## Installation
 
-1. Download `FlyAndForge-0.8.3-alpha.zip` from the [Releases](../../releases) page.
+1. Download `FlyAndForge-0.9.0-alpha.zip` from the [Releases](../../releases) page.
 2. Close WoW completely (also when updating: `/reload` does not load new images).
 3. Extract the `FlyAndForge` folder into `World of Warcraft\_retail_\Interface\AddOns\` (Retail) or `World of Warcraft\_forever_\Interface\AddOns\` (WoW Forever).
    You should get `...\Interface\AddOns\FlyAndForge\FlyAndForge.toc` (not a doubled `FlyAndForge\FlyAndForge` folder).
@@ -72,9 +73,11 @@ Everything is stored locally in SavedVariables (`FlyAndForgeDB`, `FlyAndForgeLog
 
 ## Screenshots
 
-| Talents | Achievements | Collection |
-|---|---|---|
-| ![Talents](gallery/ff-2-talents.png) | ![Achievements](gallery/ff-3-achievements.png) | ![Collection](gallery/ff-4-collection.png) |
+![Raid bosses](gallery/ff-2-bosses.png)
+
+![Talents, gear and collection](gallery/ff-3-progress.png)
+
+![Guided tutorial](gallery/ff-4-tutorial.png)
 
 ## More addons from the same author
 

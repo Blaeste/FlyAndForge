@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased (new window)
+## 0.9.0-alpha
 
+### New window
 - The main window is now a compact character sheet, in both styles (WoW and Modern): boss scene on top, then the challenge button, click, mana and spells, then your lists.
 - The eight tabs are icons on the right edge, with their name in the tooltip. They stay on screen when the window is against the right side.
 - Boss fights now happen inside the window: weak points, timer and casts replace the separate boss window.
@@ -13,15 +14,14 @@
 - Confirmations (Titans' Favor, Ascension, language) are asked inside the window.
 - The window starts at its new default size; its position is kept.
 - Fixed: the tooltip of a shop upgrade that raises production could cause a Lua error.
-- No balance change. Your save carries over as is.
 
-## Unreleased (0.9.0)
-
+### Help and advice
 - Minimap button: a quiet glow when something worthwhile is waiting (a big purchase, a boss to fight yourself, a rewarding Titans' Favor), with a short "To do" list in the tooltip. No sound, no chat message, no animation. Can be turned off in the settings.
 - When the garrison is stuck on a boss, the window now says why: its damage, the damage needed, and the best purchase to get closer. You can still fight the boss yourself.
 - Opening the window after at least 10 minutes away shows one summary: gold earned (offline gold included), bosses beaten and zone reached.
 - A gear button next to the close button opens the settings. Right-clicking the speaker still works.
-- No balance change.
+
+No balance change. Your save carries over as is. Close WoW completely before updating: this version adds new files.
 
 ## 0.8.3-alpha
 
