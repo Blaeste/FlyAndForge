@@ -11,7 +11,7 @@ BASE = (sys.argv[1] if len(sys.argv) > 1 else HERE + "/../FlyAndForge").replace(
 sys.stdout.reconfigure(encoding="utf-8")
 bad = 0
 for name in ("lua51", "luajit21"):
-    for script in ("test_economy.lua", "test_advice.lua"):
+    for script in ("test_economy.lua", "test_advice.lua", "test_sheet.lua"):
         print("==", script, name)
         lua = importlib.import_module("lupa." + name).LuaRuntime(encoding="utf-8")
         g = lua.globals()

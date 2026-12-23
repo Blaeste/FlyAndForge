@@ -18,6 +18,7 @@ Core.lua
 Events.lua
 Telemetry.lua
 Bonus.lua
+Theme.lua
 UI.lua
 Panels.lua
 Sound.lua

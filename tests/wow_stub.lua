@@ -99,6 +99,7 @@ function UnitName() return "Testeur" end
 function UnitClass() return "Mage", "MAGE" end
 function UnitFactionGroup() return "Alliance" end
 function IsShiftKeyDown() return false end
+function IsControlKeyDown() return false end
 
 -- -> ns : l'addon chargé dans l'ordre du .toc, sauvegarde posée, connexion faite
 function W.Boot(base, db, login)

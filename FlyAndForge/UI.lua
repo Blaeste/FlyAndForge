@@ -1,10 +1,10 @@
--- Fly & Forge V2 : fenêtre principale (cartes, dégradés, skins de faction/classe), sans templates Blizzard
--- (seule exception autorisée par la SPEC : CooldownFrameTemplate pour le balayage des sorts).
--- Uniquement des textures couleur (SetColorTexture) et des icônes du jeu.
+-- Fly & Forge : fenêtre principale, une « feuille de personnage » (une colonne, onglets en icônes contre le bord droit).
+-- Deux styles, une seule disposition : « moderne » (couleurs à plat) et « wow » (surfaces du jeu, voir Theme.lua).
 local ADDON, ns = ...
 local L = ns.L
 local UI = {}
 ns.UI = UI
+local Theme = ns.Theme
 local Kit = {}
 UI.Kit = Kit
 
@@ -12,11 +12,21 @@ UI.ICON = "Interface\\Icons\\INV_Misc_Coin_02"        -- pièce du jeu : or et i
 UI.LOGO = "Interface\\AddOns\\FlyAndForge\\Logo"      -- Logo.tga : logo carré (titre, réglages, infobulle), jamais recadré
 UI.LOGO_ROUND = UI.LOGO .. "Round"                  -- LogoRound.tga : version ronde, pour le bouton minimap
 
--- Géométrie compacte (toutes les hauteurs de la fenêtre se déduisent d'ici)
-local W = 400
-local M = 6                        -- marge extérieure des cartes
-local GAP = 6                      -- espace entre cartes
-local HEADER_H = 66                -- en-tête : avatar 3D (58 px, V7 : ×1,25) + titre, or et or/s sur une ligne
+-- Géométrie de la « feuille de personnage » : une seule colonne, la même pour les deux styles. De haut en bas : en-tête,
+-- scène du boss, barre, bouton de défi, clic + ressource + sorts, zone des onglets, pied.
+local W, MAX_W, MAX_H = 440, 640, 1000
+local BAR_H, CLICK_H = 18, 44
+local TOGGLE_H, ROW_H = 30, 46      -- bascule Garnison / Personnage, lignes de liste
+local SCENE_MIN, SCENE_MAX = 120, 188
+local BAND_H = 46                  -- scène réduite à une bande quand un autre onglet est ouvert
+local BAND_BTN_W = 132             -- bouton de défi (ou chrono) logé dans la bande
+local RAIL_BTN, RAIL_STEP, RAIL_Y = 44, 48, 83   -- icônes des onglets, contre le bord droit
+-- head : en-tête ; sx : marge de la scène ; pad : marge des barres ; g1..g4 : espaces ; btn : bouton de défi ;
+-- foot : pied ; ax / ai : marge et retrait intérieur de la zone des onglets
+local GEO = {
+    moderne = { head = 70, sx = 1, pad = 15, g1 = 3, btn = 34, g2 = 9, g3 = 12, g4 = 12, foot = 54, ax = 1, ai = 0 },
+    wow = { head = 95, sx = 11, pad = 12, g1 = 5, btn = 26, g2 = 6, g3 = 10, g4 = 10, foot = 44, ax = 11, ai = 6 },
+}
 -- animations des modèles 3D : ids d'AnimationData (ordre officiel : 0 Stand, 1 Death, 6 Dead, 9 CombatWound,
 -- 16 AttackUnarmed, 17 Attack1H, 18 Attack2H, 32 SpellCast, 46 AttackBow, 49 AttackRifle, 53 SpellCastDirected,
 -- 54 SpellCastOmni, 57 Special1H, 58 Special2H, 67 EmoteWave, 68 EmoteCheer, 87 AttackOff)
@@ -39,21 +49,8 @@ local CRIT_ANIMS = {
 }
 -- repli si le sort n'a pas d'`anim` : sort pour les classes à mana, arc pour le chasseur, corps à corps sinon
 local MANA_CLASSES = { MAGE = true, PRIEST = true, WARLOCK = true, PALADIN = true, SHAMAN = true, EVOKER = true, DRUID = true }
-local PILL_H = 16                  -- pilules de bonus et de buffs
-local SPELL_H = 38                 -- barre de sorts (icônes de 28 px)
-local PLAY_MOB, PLAY_BOSS = 82, 100 -- zone de jeu : hauteur contre les mobs / pendant un boss (chrono + cast)
-local CLICK_W = 92                 -- largeur de la carte du clic
-local TABBAR_H, TAB_GAP = 20, 4    -- barre d'onglets
-local ROW_H, ROWS = 34, 3          -- Garnison : 3 lignes visibles, le reste à la molette
-local TAB_W = W - M * 2            -- conteneur d'onglet à la taille minimum (il grandit avec la fenêtre)
-local TAB_H = ROWS * ROW_H + 6     -- hauteur minimum de la zone d'onglets (pendant un boss)
-local FOOT_H = 32
--- hauteur fixe hors zone de jeu et zone d'onglets
-local CHROME_H = M + HEADER_H + GAP + PILL_H + GAP + SPELL_H + GAP + GAP + TABBAR_H + TAB_GAP + GAP + FOOT_H + M
-local H = CHROME_H + PLAY_BOSS + TAB_H        -- taille minimum : W × H (3 lignes visibles même pendant un boss)
-local MAX_W, MAX_H = 800, 900
 local FLOAT_POOL = 16
-local MAX_BUFF_PILLS = 6
+local MAX_BUFF_PILLS = 6           -- icônes de sorts actifs
 local MAX_TOASTS = 4
 local REFRESH_MIN = 0.25           -- au plus ~4 rafraîchissements par seconde
 local PASSIVE_EVERY = 1            -- un pop de gain passif par seconde, au plus
@@ -64,10 +61,7 @@ local BFONT = FONT                 -- police des boutons / onglets / titres (Fri
 -- Style visuel : "moderne" (défaut, flat sombre) | "wow" (option, textures du jeu). Fixé à la création de la fenêtre.
 local STYLE = "moderne"
 local function IsWow() return STYLE == "wow" end
-local TOOLTIP_BG = "Interface\\Tooltips\\UI-Tooltip-Background"
 local TOOLTIP_BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
-local DIALOG_BG = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark"
-local DIALOG_BORDER = "Interface\\DialogFrame\\UI-DialogBox-Border"
 local STATUSBAR = "Interface\\TargetingFrame\\UI-StatusBar"
 local QUALITY_BORDER = "Interface\\Buttons\\UI-ActionButton-Border"
 local PORTRAIT_RING = "Interface\\Minimap\\MiniMap-TrackingBorder"
@@ -236,13 +230,6 @@ local function Label(kind, def)
     return def.name or def.id or "?", def.icon or QUESTION, def.desc
 end
 
--- « BÂTIMENTS » -> « B Â T I M E N T S » (petites capitales espacées, UTF-8 sûr)
-local function Spaced(s)
-    local out = {}
-    for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do out[#out + 1] = ch end
-    return table.concat(out, " ")
-end
-
 local function Col(c)
     if type(c) == "string" then return C[c] or C.text end
     return c or C.text
@@ -312,6 +299,11 @@ local function Text(parent, size, color, flags, layer)
     return fs
 end
 
+-- largeur du texte entier, même si la zone le coupe
+local function TextW(fs)
+    return math.ceil((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth() or 0)
+end
+
 -- bordure 1px (4 textures) ; ajoute :SetBorderColor
 local function Border(f, c)
     local edges = {}
@@ -331,40 +323,14 @@ local function Border(f, c)
     f:SetBorderColor(c[1], c[2], c[3], c[4] or 1)
 end
 
--- Kit.Card(parent) : fond légèrement plus clair que la fenêtre (dégradé discret) + bordure 1 px translucide
 -- teinte des bordures « wow » (faction du skin courant)
 local function Tint()
     local f = UI.skin and UI.skin.faction
     return FACTION_TINT[f or ""] or { 1, 1, 1 }
 end
 
--- style « wow » : bordure de tooltip Blizzard + fond semi-transparent (BackdropTemplate) ; nil si indisponible
-local function WowCard(parent)
-    local ok, p = pcall(CreateFrame, "Frame", nil, parent, "BackdropTemplate")
-    if not ok or not p or not p.SetBackdrop then return nil end
-    if not pcall(p.SetBackdrop, p, { bgFile = TOOLTIP_BG, edgeFile = TOOLTIP_BORDER, tile = true, tileSize = 16,
-        edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }) then return nil end
-    p.bg = p:CreateTexture(nil, "BACKGROUND", nil, 1)    -- calque libre (dégradés de l'en-tête, etc.)
-    p.bg:SetPoint("TOPLEFT", 3, -3)
-    p.bg:SetPoint("BOTTOMRIGHT", -3, 3)
-    p.bg:SetColorTexture(0, 0, 0, 0)
-    p.SetBorderColor = function(self, r, g, b, a) self:SetBackdropBorderColor(r, g, b, a or 1) end
-    p.ResetBorder = function(self)
-        local t = Tint()
-        self:SetBackdropBorderColor(t[1], t[2], t[3], 1)
-    end
-    Themed(function()
-        p:SetBackdropColor(C.card[1], C.card[2], C.card[3], C.card[4] or 0.82)
-        p:ResetBorder()
-    end)
-    return p
-end
-
+-- Kit.Card(parent) : fond légèrement plus clair que la fenêtre (dégradé discret) + bordure 1 px translucide
 local function Card(parent)
-    if IsWow() then
-        local p = WowCard(parent)
-        if p then return p end
-    end
     local p = CreateFrame("Frame", nil, parent)
     p.bg = p:CreateTexture(nil, "BACKGROUND")
     p.bg:SetAllPoints()
@@ -374,6 +340,29 @@ local function Card(parent)
         Gradient(p.bg, "VERTICAL", C.card, C.cardTop)
         p:ResetBorder()
     end)
+    return p
+end
+
+-- petit panneau opaque posé sur la fenêtre (réglages, titres, confirmation)
+local function Popup(parent)
+    local p = CreateFrame("Frame", nil, parent)
+    p:EnableMouse(true)
+    if IsWow() then
+        local base = p:CreateTexture(nil, "BACKGROUND", nil, -8)   -- fond plein : la pierre seule laisserait voir dessous
+        base:SetAllPoints()
+        base:SetColorTexture(0.04, 0.035, 0.03, 1)
+        Theme.Rock(p, 0.45, "BACKGROUND", -7)
+        Theme.Border(p, { 0.45, 0.33, 0.18 }, 1)
+        Theme.Border(p, { 0, 0, 0 }, 2, "BACKGROUND")
+    else
+        local bg = p:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        Border(p, C.border)
+        Themed(function()
+            bg:SetColorTexture(C.header[1], C.header[2], C.header[3], 1)
+            p:SetBorderColor(C.border[1], C.border[2], C.border[3], 1)
+        end)
+    end
     return p
 end
 
@@ -416,95 +405,92 @@ local function Icon(parent, size)
     return f
 end
 
--- Kit.Button(parent, w, h, label, style) ; style = "normal" | "accent" | "danger" ; :SetEnabledState(bool), :SetStyle(style)
--- Survol (fond plus clair) posé avec HookScript : utiliser HookScript pour ajouter OnEnter/OnLeave.
--- style « wow » : UIPanelButtonTemplate (rouge et or) ; nil si le template est indisponible
-local function WowButton(parent, w, h, label, style)
-    local ok, b = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
-    if not ok or not b then return nil end
-    if w and h then b:SetSize(w, h) end
-    b:SetText(label or "")
-    local fs = b:GetFontString()
-    if not fs then return nil end
-    fs:SetFont(FRIZ, (h and h < 20) and 10 or 11, "")
-    b.bg = b:CreateTexture(nil, "BACKGROUND")      -- compatibilité (inutilisé dans ce style)
-    b.bg:SetColorTexture(0, 0, 0, 0)
-    b.style, b.enabledState = style or "normal", true
-    function b:ApplyStyle()
-        local f2 = self:GetFontString()
-        if not f2 then return end
-        if not self.enabledState then
-            f2:SetTextColor(0.5, 0.5, 0.5)
-        elseif self.style == "accent" then
-            f2:SetTextColor(1, 1, 1)
-        elseif self.style == "danger" then
-            f2:SetTextColor(1, 0.38, 0.32)
-        else
-            f2:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
-        end
-        if self.style == "accent" and self.enabledState then self:LockHighlight() else self:UnlockHighlight() end
-    end
-    function b:SetStyle(s)
-        self.style = s or "normal"
-        self:ApplyStyle()
-    end
-    function b:SetEnabledState(on)
-        self.enabledState = on and true or false
-        if on then self:Enable() else self:Disable() end
-        self:ApplyStyle()
-    end
-    b.SetBorderColor = function() end               -- compatibilité (bordure dessinée par le template)
-    b.SetBase = function() end
-    b:HookScript("OnEnter", function(s) local f2 = s:GetFontString(); if f2 and s.enabledState then f2:SetTextColor(1, 1, 1) end end)
-    b:HookScript("OnLeave", function(s) s:ApplyStyle() end)
-    b:HookScript("OnMouseUp", function(s) s:ApplyStyle() end)
-    Themed(function() b:ApplyStyle() end)
-    return b
-end
-
+-- Kit.Button(parent, w, h, label, style) ; :SetEnabledState(bool), :SetStyle(style)
+-- style = "normal" | "accent" (choisi, action secondaire) | "danger" | "challenge" (défi du boss : rouge du jeu en style
+-- « wow », or plein en moderne ; à passer dès la création). Survol posé avec HookScript : utiliser HookScript pour
+-- ajouter OnEnter/OnLeave.
 local function Button(parent, w, h, label, style)
-    if IsWow() then
-        local wb = WowButton(parent, w, h, label, style)
-        if wb then return wb end
-    end
     local b = CreateFrame("Button", nil, parent)
     if w and h then b:SetSize(w, h) end
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
-    Border(b, C.border)
-    local fs = Text(b, 13, { 1, 1, 1 })
-    fs:SetPoint("CENTER")
+    local up, hl, down, off
+    if IsWow() then up, hl, down, off = Theme.ButtonArt(b, h or 20, style == "challenge" and "red" or nil) end
+    if up then
+        b.bg:Hide()
+        b.SetBorderColor = function() end            -- bordure dessinée par l'image
+        if hl then
+            hl:SetBlendMode("ADD")
+            Theme.Glow(b, hl, 0.5)
+        end
+    else
+        Border(b, C.border)
+    end
+    b.art = up
+    local fs = Text(b, 12, { 1, 1, 1 })
+    fs:SetPoint("LEFT", 4, 0)
+    fs:SetPoint("RIGHT", -4, 0)
     fs:SetJustifyH("CENTER")
     b:SetFontString(fs)
     b:SetText(label or "")
     b.style, b.enabledState = style or "normal", true
 
     function b:ApplyStyle()
-        local base, border, txt
-        if not self.enabledState then
-            base, border, txt = C.btn, { C.border[1], C.border[2], C.border[3], 0.6 }, C.muted
-        elseif self.style == "accent" then
-            base, border, txt = Scale(C.accent, 0.8), Lighten(C.accent, 0.15), { 1, 1, 1 }
-        elseif self.style == "danger" then
-            base, border, txt = Scale(C.red, 0.35), { C.red[1], C.red[2], C.red[3], 0.85 }, Lighten(C.red, 0.2)
-        else
-            base, border, txt = C.btn, C.border, C.text
+        local st, on = self.style, self.enabledState
+        local base, border, txt = C.btn, C.border, C.text
+        if not on then
+            border, txt = { C.border[1], C.border[2], C.border[3], 0.6 }, C.muted
+        elseif st == "challenge" then
+            if up then txt = C.gold
+            elseif IsWow() then base, border, txt = { 0.34, 0.03, 0.02 }, { 0.55, 0.12, 0.08 }, C.gold
+            else base, border, txt = C.gold, C.gold, { 0.10, 0.08, 0.03 } end
+        elseif st == "accent" then
+            border, txt = C.accent, IsWow() and { 1, 1, 1 } or C.accent
+        elseif st == "danger" then
+            border, txt = { C.red[1], C.red[2], C.red[3], 0.7 }, Lighten(C.red, 0.15)
+        elseif IsWow() then
+            txt = C.gold
         end
         self.base = base
-        local c = (self.hovered and self.enabledState) and Lighten(base, 0.07) or base
-        self.bg:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
-        self:SetBorderColor(border[1], border[2], border[3], border[4] or 1)
+        if up then
+            if off then
+                off:SetShown(not on)
+                up:SetShown(on)
+            else
+                up:SetDesaturated(not on)
+                local v = not on and 0.6 or (st == "accent" and 1.35 or 1)
+                up:SetVertexColor(v, v, v, 1)
+            end
+        else
+            local c = (self.hovered and on) and Lighten(base, 0.07) or base
+            self.bg:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
+            self:SetBorderColor(border[1], border[2], border[3], border[4] or 1)
+        end
         fs:SetTextColor(txt[1], txt[2], txt[3])
+        fs:SetShadowColor(0, 0, 0, (st == "challenge" and on and not IsWow()) and 0 or 0.75)
     end
     function b:SetStyle(s)
         self.style = s or "normal"
         self:ApplyStyle()
     end
     function b:SetEnabledState(on)
-        self.enabledState = on and true or false
+        on = on and true or false
+        if self.enabledState == on then return end
+        self.enabledState = on
         if on then self:Enable() else self:Disable() end
         self:ApplyStyle()
     end
+    local function Press(dy)
+        fs:SetPoint("LEFT", 4, dy)
+        fs:SetPoint("RIGHT", -4, dy)
+        if down then
+            down:SetShown(dy ~= 0)
+            up:SetShown(dy == 0 and b.enabledState)
+        end
+    end
+    b:HookScript("OnMouseDown", function(s) if s.enabledState then Press(-1) end end)
+    b:HookScript("OnMouseUp", function() Press(0) end)
+    b:HookScript("OnHide", function() Press(0) end)
     b:HookScript("OnEnter", function(s) s.hovered = true; s:ApplyStyle() end)
     b:HookScript("OnLeave", function(s) s.hovered = false; s:ApplyStyle() end)
     Themed(function() b:ApplyStyle() end)
@@ -585,9 +571,32 @@ local function Bar(parent, w, h, colorKey)
     return f
 end
 
--- Kit.Scroll(parent) -> scrollFrame, content. Le scrollFrame remplit le parent (ré-ancrable) ;
+-- trait fin de progression (paliers, zone) : f est déjà placé en largeur ; :SetProgress(0..1)
+local function Track(f, h)
+    f:SetHeight(h)
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.45)
+    local fill = f:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT")
+    fill:SetPoint("BOTTOMLEFT")
+    fill:SetWidth(1)
+    Themed(function() fill:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.9) end)
+    f.progress = 0
+    function f:SetProgress(p)
+        p = math.max(0, math.min(1, tonumber(p) or 0))
+        self.progress = p
+        local px = p * (self:GetWidth() or 0)
+        fill:SetShown(px >= 0.5)
+        if px >= 0.5 then fill:SetWidth(px) end
+    end
+    f:SetScript("OnSizeChanged", function(s) s:SetProgress(s.progress) end)
+    return f
+end
+
+-- Kit.Scroll(parent[, pas]) -> scrollFrame, content. Le scrollFrame remplit le parent (ré-ancrable) ;
 -- l'appelant règle la hauteur de content. Molette + petit indicateur de position.
-local function Scroll(parent)
+local function Scroll(parent, step)
     local sf = CreateFrame("ScrollFrame", nil, parent)
     sf:SetAllPoints(parent)
     local content = CreateFrame("Frame", nil, sf)
@@ -614,7 +623,7 @@ local function Scroll(parent)
     sf:EnableMouseWheel(true)
     sf:SetScript("OnMouseWheel", function(s, delta)
         local range = s:GetVerticalScrollRange() or 0
-        local v = (s:GetVerticalScroll() or 0) - delta * 32
+        local v = (s:GetVerticalScroll() or 0) - delta * (step or 32)
         if v < 0 then v = 0 elseif v > range then v = range end
         s:SetVerticalScroll(v)
         Update()
@@ -650,14 +659,9 @@ local function Tooltip(owner, lines)
 end
 
 local function Section(parent, label)
-    if IsWow() then                                  -- titre jaune doré en Friz Quadrata (GameFontNormal)
-        local fs = Text(parent, 10, "gold")
-        fs:SetFont(FRIZ, 10, "")
-        fs:SetText(label)
-        return fs
-    end
-    local fs = Text(parent, 10, "muted")
-    fs:SetText(Spaced(label))
+    local fs = Text(parent, 12, IsWow() and "gold" or "text")
+    if IsWow() then fs:SetFont(FRIZ, 11, "") end
+    fs:SetText(label)
     return fs
 end
 
@@ -670,66 +674,59 @@ local function SetCrest(tex, path)
     tex:SetTexCoord(TC1, TC2, TC1, TC2)
 end
 
--- onglet façon Blizzard (pièces gauche / centre / droite, retournées : ouverture vers le bas) ; nil si indisponible
-local TAB_ATLAS = {
-    active = { "uiframe-activetab-left", "uiframe-activetab-center", "uiframe-activetab-right" },
-    inactive = { "uiframe-tab-left", "uiframe-tab-center", "uiframe-tab-right" },
-}
-local TAB_FILE = { active = "Interface\\PaperDollInfoFrame\\UI-Character-ActiveTab",
-                   inactive = "Interface\\PaperDollInfoFrame\\UI-Character-InActiveTab" }
-local TAB_COORDS = { { 0, 0.15625 }, { 0.15625, 0.84375 }, { 0.84375, 1 } }
-
-local function SetTabPiece(tex, kind, i)
-    local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(TAB_ATLAS[kind][i])
-    local file = info and (info.file or info.filename)
-    if file and tex:SetTexture(file) ~= false then
-        tex:SetTexCoord(info.leftTexCoord or 0, info.rightTexCoord or 1, info.bottomTexCoord or 1, info.topTexCoord or 0)
-        return true
-    end
-    if tex:SetTexture(TAB_FILE[kind]) == false then return false end
-    tex:SetTexCoord(TAB_COORDS[i][1], TAB_COORDS[i][2], 1, 0)
-    return true
-end
-
-local function WowTab(parent, h, label)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetHeight(h)
-    local pw = math.floor(h * 0.6)
-    local l, m, r = b:CreateTexture(nil, "BACKGROUND"), b:CreateTexture(nil, "BACKGROUND"), b:CreateTexture(nil, "BACKGROUND")
-    l:SetPoint("TOPLEFT"); l:SetPoint("BOTTOMLEFT"); l:SetWidth(pw)
-    r:SetPoint("TOPRIGHT"); r:SetPoint("BOTTOMRIGHT"); r:SetWidth(pw)
-    m:SetPoint("TOPLEFT", l, "TOPRIGHT"); m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
-    b.pieces = { l, m, r }
-    for i, t in ipairs(b.pieces) do
-        if not SetTabPiece(t, "inactive", i) then b:Hide(); return nil end
-    end
-    local fs = b:CreateFontString(nil, "OVERLAY")
-    fs:SetFont(FRIZ, 10, "")
-    fs:SetShadowOffset(1, -1)
-    fs:SetPoint("CENTER", 0, -1)
-    b:SetFontString(fs)
-    b:SetText(label or "")
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetPoint("TOPLEFT", pw * 0.5, -3); hl:SetPoint("BOTTOMRIGHT", -pw * 0.5, 2)
-    hl:SetColorTexture(1, 0.82, 0, 0.12)
-    function b:SetStyle(s)
-        self.style = s
-        local kind = (s == "accent") and "active" or "inactive"
-        for i, t in ipairs(self.pieces) do SetTabPiece(t, kind, i) end
-        local c = (s == "accent") and { 1, 1, 1 } or C.gold
-        fs:SetTextColor(c[1], c[2], c[3])
-    end
-    b.SetEnabledState = function(self, on) if on then self:Enable() else self:Disable() end end
-    b.SetBorderColor = function() end
-    b:SetStyle("normal")
-    Themed(function() b:SetStyle(b.style) end)
-    return b
-end
-
 Kit.Text, Kit.Card, Kit.Icon, Kit.Button = Text, Card, Icon, Button
 Kit.Bar, Kit.Scroll, Kit.Tooltip = Bar, Scroll, Tooltip
 Kit.Section, Kit.Gradient, Kit.Clock = Section, Gradient, Clock   -- extras (hors SPEC, facultatifs)
 Kit.Style = function() return STYLE end                            -- "wow" | "moderne" (extra)
+
+-- Question posée DANS la fenêtre (pas de StaticPopup : ses cadres partagés peuvent contaminer l'interface protégée).
+-- Kit.Confirm(texte, libellé du oui, fonction) ; une seule à la fois, fermée avec la fenêtre.
+function UI:Confirm(text, yes, fn)
+    local f = self.frame
+    if not f or not f:IsShown() then return end
+    local d = self.confirm
+    if not d then
+        d = CreateFrame("Frame", nil, f)             -- voile : prend la souris, le reste attend la réponse
+        d:SetAllPoints()
+        d:SetFrameLevel(f:GetFrameLevel() + 90)
+        d:EnableMouse(true)
+        d:EnableMouseWheel(true)
+        d:SetScript("OnMouseWheel", function() end)
+        local veil = d:CreateTexture(nil, "BACKGROUND")
+        veil:SetAllPoints()
+        veil:SetColorTexture(0, 0, 0, 0.6)
+        d.box = Popup(d)
+        d.box:SetSize(340, 150)
+        d.box:SetPoint("CENTER")
+        d.text = Text(d.box, 12)
+        d.text:SetPoint("TOPLEFT", 16, -16)
+        d.text:SetWidth(308)
+        d.text:SetJustifyH("CENTER")
+        d.text:SetWordWrap(true)
+        d.yes = Button(d.box, 146, 26, "", "accent")
+        d.yes:SetPoint("BOTTOMLEFT", 16, 14)
+        d.no = Button(d.box, 146, 26, L["Annuler"])
+        d.no:SetPoint("BOTTOMRIGHT", -16, 14)
+        d.no:SetScript("OnClick", function() d:Hide() end)
+        d.yes:SetScript("OnClick", function()
+            local go = d.fn
+            d:Hide()                                  -- avant l'appel : il peut poser une deuxième question
+            if go then go() end
+        end)
+        d:SetScript("OnHide", function() d.fn = nil; d:Hide() end)
+        self.confirm = d
+    end
+    d.fn = fn
+    d.text:SetText(text)
+    d.yes:SetText(yes)
+    d.box:SetHeight((d.text:GetStringHeight() or 60) + 72)
+    d:Show()
+end
+
+function UI:HideConfirm()
+    if self.confirm then self.confirm:Hide() end
+end
+Kit.Confirm = function(...) UI:Confirm(...) end
 
 -- animation d'échelle compatible (SetScaleFrom/To moderne, sinon SetScale relatif)
 local SCALE_ANIM_MAX = 1.3                         -- garde-fou : aucune animation d'échelle au-delà de ×1,3
@@ -1001,7 +998,6 @@ local TAB_ICONS = {
     talents = "Interface\\Icons\\INV_Misc_Book_09", gear = "Interface\\Icons\\INV_Chest_Chain",
     achievements = "Interface\\Icons\\INV_Misc_Trophy_03",
 }
-local ICON_TAB_W = 30
 
 -- UI:RegisterTab(id, label, build, refresh, order, icon)  -- icon : chemin Interface\Icons\... (facultatif)
 -- label : texte français (appelé au chargement de Panels.lua), traduit à l'affichage avec L[t.label]
@@ -1015,12 +1011,12 @@ function UI:RegisterTab(id, label, build, refresh, order, icon)
     end
     t.label, t.build, t.refresh, t.order = label or id, build, refresh, order or 100
     t.icon = icon or t.icon or TAB_ICONS[id] or QUESTION
-    if t.button and t.button.tabIcon then t.button.tabIcon:SetTexture(t.icon) end
+    if t.button then t.button.icon:SetTexture(t.icon) end
     table.sort(tabOrder, function(a, b)
         if a.order ~= b.order then return a.order < b.order end
         return tostring(a.id) < tostring(b.id)
     end)
-    if self.tabBar then self:LayoutTabs() end
+    if self.tabArea then self:LayoutTabs() end
 end
 
 -- UI:SetTabLocked(id, locked, reason) : onglet visible mais grisé ; le clic affiche la raison au lieu d'ouvrir.
@@ -1038,70 +1034,81 @@ end
 function UI:StyleTab(t)
     local b = t.button
     if not b then return end
-    b:SetStyle(t.id == self.currentTab and "accent" or "normal")
-    b:SetAlpha(t.locked and 0.5 or 1)
-    if b.tabIcon then b.tabIcon:SetDesaturated(t.locked) end
-    if t.locked then
-        local fs = b:GetFontString()
-        if fs then fs:SetTextColor(0.55, 0.55, 0.55) end
-    end
+    b:SetSelected(t.id == self.currentTab)
+    b:SetAlpha(t.locked and 0.55 or 1)
+    b.icon:SetDesaturated(t.locked and true or false)
 end
 
--- libellés si la place suffit, sinon icônes (avec info-bulle) ; suit la largeur de la fenêtre
-function UI:LayoutTabs()
-    local bar = self.tabBar
-    local avail = (bar:GetWidth() and bar:GetWidth() > 0) and bar:GetWidth() or (self.tabW or TAB_W)
-    local need = 0
-    for _, t in ipairs(tabOrder) do
-        if not t.button then
-            local b = IsWow() and WowTab(bar, TABBAR_H + 2, L[t.label])
-            if not b then
-                b = Button(bar, 60, TABBAR_H, L[t.label])
-                b:GetFontString():SetFont(BFONT, IsWow() and 10 or 11, "")
-            end
-            b.tabIcon = b:CreateTexture(nil, "ARTWORK")
-            b.tabIcon:SetSize(16, 16)
-            b.tabIcon:SetPoint("CENTER", 0, IsWow() and -1 or 0)
-            b.tabIcon:SetTexCoord(TC1, TC2, TC1, TC2)
-            b.tabIcon:SetTexture(t.icon or QUESTION)
-            b.tabIcon:Hide()
-            b:SetScript("OnClick", function()
-                if t.locked then
-                    UI:Toast(t.lockReason or L["%s : pas encore disponible."]:format(L[t.label]), t.icon, C.muted, 2.5)
-                    return
-                end
-                UI:SelectTab(t.id)
-            end)
-            b:HookScript("OnEnter", function(s)
-                local lines = { L[t.label] }
-                if t.locked then lines[2] = { t.lockReason or L["Pas encore disponible."], 1, 0.4, 0.35 } end
-                Tooltip(s, lines)
-            end)
-            b:HookScript("OnLeave", function() GameTooltip:Hide() end)
-            t.button = b
-        end
-        t.button:SetText(L[t.label])
-        t.labelW = math.max(54, (t.button:GetFontString():GetStringWidth() or 40) + 18)
-        need = need + t.labelW + 3
+-- onglet : icône carrée contre le bord droit de la fenêtre, nom en infobulle
+local function NewRailButton(f, t)
+    local b = CreateFrame("Button", nil, f)
+    b:SetSize(RAIL_BTN, RAIL_BTN)
+    b:SetFrameLevel(f:GetFrameLevel())
+    local art = IsWow() and Theme.ButtonArt(b, RAIL_BTN) or nil
+    local bg = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+    bg:SetAllPoints()
+    if art then bg:Hide() end
+    Border(b, C.border)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 6, -6)
+    b.icon:SetPoint("BOTTOMRIGHT", -6, 6)
+    b.icon:SetTexCoord(TC1, TC2, TC1, TC2)
+    b.icon:SetTexture(t.icon or QUESTION)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", 6, -6)
+    hl:SetPoint("BOTTOMRIGHT", -6, 6)
+    hl:SetColorTexture(1, 1, 1, 0.14)
+    b.mark = b:CreateTexture(nil, "OVERLAY")          -- trait doré de l'onglet ouvert
+    b.mark:SetPoint("TOPRIGHT", -1, -1)
+    b.mark:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.mark:SetWidth(2)
+    b.dot = b:CreateTexture(nil, "OVERLAY")           -- point doré : l'achat conseillé est dans cet onglet
+    b.dot:SetSize(7, 7)
+    b.dot:SetPoint("TOPRIGHT", -5, -4)
+    b.dot:Hide()
+    function b:SetSelected(on)
+        self.selected = on
+        local c = on and C.gold or C.border
+        if art and not on then self:SetBorderColor(0, 0, 0, 0) else self:SetBorderColor(c[1], c[2], c[3], 1) end
+        self.mark:SetShown(on and true or false)
+        self.icon:SetVertexColor(on and 1 or 0.82, on and 1 or 0.82, on and 1 or 0.82)
     end
-    local iconMode = (need - 3) > avail
-    self.tabIconMode = iconMode
-    local x = 0
-    for _, t in ipairs(tabOrder) do
-        local b = t.button
-        if iconMode then
-            b:SetText("")
-            b.tabIcon:Show()
-            b:SetWidth(ICON_TAB_W)
-        else
-            b:SetText(L[t.label])
-            b.tabIcon:Hide()
-            b:SetWidth(t.labelW)
+    Themed(function()
+        bg:SetColorTexture(C.header[1], C.header[2], C.header[3], 1)
+        b.mark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+        b.dot:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+        b:SetSelected(b.selected)
+    end)
+    b:SetScript("OnClick", function()
+        if t.locked then
+            UI:Toast(t.lockReason or L["%s : pas encore disponible."]:format(L[t.label]), t.icon, C.muted, 2.5)
+            return
         end
-        b:ClearAllPoints()
-        b:SetPoint("LEFT", bar, "LEFT", x, 0)
+        UI:SelectTab(t.id)
+    end)
+    b:SetScript("OnEnter", function(s)
+        local lines = { L[t.label] }
+        if t.locked then lines[2] = { t.lockReason or L["Pas encore disponible."], 1, 0.4, 0.35 }
+        elseif s.dot:IsShown() then lines[2] = { L["L'achat conseillé est ici."], C.gold[1], C.gold[2], C.gold[3] } end
+        Tooltip(s, lines)
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+function UI:LayoutTabs()
+    local f = self.frame
+    if not f then return end
+    local x = IsWow() and 3 or 0                       -- le cadre de métal déborde de 4 px
+    for i, t in ipairs(tabOrder) do
+        if not t.button then t.button = NewRailButton(f, t) end
+        t.button:ClearAllPoints()
+        t.button:SetPoint("TOPLEFT", f, "TOPRIGHT", x, -RAIL_Y - (i - 1) * RAIL_STEP)
         self:StyleTab(t)
-        x = x + b:GetWidth() + 3
+    end
+    -- les onglets dépassent à droite : ils comptent dans la zone qui doit rester à l'écran
+    if f.SetClampRectInsets then
+        if IsWow() then f:SetClampRectInsets(-13, x + RAIL_BTN, 16, -3) else f:SetClampRectInsets(0, x + RAIL_BTN, 0, 0) end
     end
 end
 
@@ -1121,7 +1128,10 @@ function UI:UpdateAutoLocks()
     self:SetTabLocked("mythic", not m.unlocked, reason, true)
 end
 
--- Le conteneur reçu par build(container) a une taille réelle dès le build (self.tabW × self.tabH) ;
+-- marge de côté d'un onglet : les lignes de la garnison vont d'un bord à l'autre, les autres non
+local function TabPad(id) return (id ~= "garrison" and not IsWow()) and 9 or 0 end
+
+-- Le conteneur reçu par build(container) a une taille réelle dès le build (self.tabW × self.tabH, moins la marge) ;
 -- il est redimensionné avec la fenêtre (Relayout), puis refresh(container) est rappelé.
 function UI:SelectTab(id)
     local t = tabs[id]
@@ -1130,133 +1140,96 @@ function UI:SelectTab(id)
     if not self.tabArea then return end            -- appliqué à la création de la fenêtre
     for _, o in ipairs(tabOrder) do
         if o.container and o ~= t then o.container:Hide() end
-        if o.button then self:StyleTab(o) end
+        self:StyleTab(o)
     end
+    self:Relayout(true)                            -- hauteur de la zone : scène entière ou bande
     if not t.container then
         local c = CreateFrame("Frame", nil, self.tabArea)
-        c:SetSize(self.tabW or TAB_W, self.tabH or TAB_H)
-        c:SetPoint("TOPLEFT", self.tabArea, "TOPLEFT", 0, 0)
+        local pad = TabPad(id)
+        c:SetSize(self.tabW - 2 * pad, self.tabH)
+        c:SetPoint("TOPLEFT", self.tabArea, "TOPLEFT", self.tabInset + pad, -self.tabInset)
         t.container = c
         if t.build then SafeCall(t.build, c) end
     end
     t.container:Show()
+    self:MarkAdvice()
     if t.refresh and self.frame:IsShown() then SafeCall(t.refresh, t.container) end
 end
 
 ---------------------------------------------------------------------------
--- Construction : en-tête, pilules, sorts, zone de jeu, rare, pied (format compact)
+-- Construction : en-tête, bonus en cours, scène du boss, action, clic + sorts, rare, pied
 ---------------------------------------------------------------------------
+local function Drag(z, f)
+    z:EnableMouse(true)
+    z:RegisterForDrag("LeftButton")
+    z:SetScript("OnDragStart", function() f:StartMoving() end)
+    z:SetScript("OnDragStop", function() f:StopMovingOrSizing(); UI:SaveGeometry(true) end)
+end
+
+-- petite icône d'un élément actif (monture, mascotte) ou d'un bonus en cours
+local function MiniIcon(parent, size)
+    local b = Icon(parent, size)
+    b:EnableMouse(true)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:Hide()
+    return b
+end
+
 function UI:BuildHeader(f)
-    local header = Card(f)
-    header:SetPoint("TOPLEFT", M, -M)
-    header:SetPoint("TOPRIGHT", -M, -M)
-    header:SetHeight(HEADER_H)
-    local line = header:CreateTexture(nil, "ARTWORK")
-    line:SetPoint("BOTTOMLEFT", 1, 1); line:SetPoint("BOTTOMRIGHT", -1, 1); line:SetHeight(2)
-    Themed(function()
-        local top = { C.header[1] + C.accent[1] * 0.10, C.header[2] + C.accent[2] * 0.10, C.header[3] + C.accent[3] * 0.10, 1 }
-        Gradient(header.bg, "VERTICAL", Scale(C.header, 0.85), top)
-        Gradient(line, "HORIZONTAL", { C.gold[1], C.gold[2], C.gold[3], 0.9 }, { C.accent[1], C.accent[2], C.accent[3], 0.1 })
-    end)
-    header:EnableMouse(true)
-    header:RegisterForDrag("LeftButton")
-    header:SetScript("OnDragStart", function() f:StartMoving() end)
-    header:SetScript("OnDragStop", function()
-        f:StopMovingOrSizing()
-        local p, _, rp, x, y = f:GetPoint()
-        local db = DB()
-        if db and p then db.settings.point = { p, rp, x, y } end
-    end)
-
-    -- avatar 3D du perso (V6) : portrait PlayerModel dans un cadre carré ; repli sur le blason seul si indisponible
-    local AV = HEADER_H - 8
-    local avFrame = CreateFrame("Frame", nil, header)
-    avFrame:SetSize(AV, AV)
-    avFrame:SetPoint("LEFT", 5, 0)
-    local avbg = avFrame:CreateTexture(nil, "BACKGROUND")
-    avbg:SetAllPoints()
-    avbg:SetColorTexture(0.03, 0.03, 0.05, 1)
-    Border(avFrame, C.gold)
-    local okM, model = pcall(CreateFrame, "PlayerModel", nil, avFrame)
-    if okM and model and model.SetUnit then
-        model:SetPoint("TOPLEFT", 1, -1)
-        model:SetPoint("BOTTOMRIGHT", -1, 1)
-        model:SetScript("OnAnimFinished", function(m) pcall(m.SetAnimation, m, ANIM.stand) end)
-        self.avatar = model
-        Themed(function()
-            if IsWow() then
-                local t = Tint()
-                avFrame:SetBorderColor(t[1], t[2], t[3], 0.9)
-            else
-                avFrame:SetBorderColor(C.gold[1], C.gold[2], C.gold[3], 0.7)
-            end
-        end)
-    else
-        avFrame:Hide()
-        avFrame = nil
+    local wow = IsWow()
+    local g = GEO[STYLE]
+    local header = CreateFrame("Frame", nil, f)
+    header:SetPoint("TOPLEFT", wow and 0 or 1, wow and 0 or -1)
+    header:SetPoint("TOPRIGHT", wow and 0 or -1, wow and 0 or -1)
+    header:SetHeight(g.head - (wow and 0 or 1))
+    header:SetFrameLevel(f:GetFrameLevel() + (wow and 12 or 2))      -- « wow » : au-dessus du cadre de métal
+    Drag(header, f)
+    self.header = header
+    if not wow then
+        local bg = header:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        Themed(function() local c = Lighten(C.header, 0.03); bg:SetColorTexture(c[1], c[2], c[3], 1) end)
     end
-    self.avatarFrame = avFrame
-    if avFrame and avFrame.SetClipsChildren then pcall(avFrame.SetClipsChildren, avFrame, true) end   -- garde-fou
 
-    -- blason de faction : petit, sur le coin de l'avatar (ou seul, à gauche, sans avatar) ;
-    -- portrait rond cerclé d'or en style « wow », icône carrée en style « moderne »
-    local crestSize = avFrame and 16 or 28
-    local crest
-    if IsWow() then
-        crest = CreateFrame("Frame", nil, header)
-        crest:SetSize(crestSize, crestSize)
-        crest.tex = crest:CreateTexture(nil, "ARTWORK")
-        crest.tex:SetAllPoints()
+    -- logo : portrait rond dans l'anneau du cadre (« wow »), carré en style « moderne »
+    local logo = CreateFrame("Frame", nil, f)
+    logo:SetFrameLevel(f:GetFrameLevel() + (wow and 9 or 3))
+    logo.tex = logo:CreateTexture(nil, "ARTWORK")
+    logo.tex:SetAllPoints()
+    if wow then
+        logo:SetSize(61, 61)
+        logo:SetPoint("TOPLEFT", -5, 7)
+        logo.tex:SetTexture(UI.LOGO_ROUND)
+    else
+        logo:SetSize(44, 44)
+        logo:SetPoint("TOPLEFT", g.pad, -13)
+        logo.tex:SetTexture(UI.LOGO)
+    end
+    self.logo = logo
+
+    -- blason de faction, petit, au coin du logo
+    local crest = CreateFrame("Frame", nil, header)
+    crest:SetSize(16, 16)
+    crest:SetPoint("CENTER", logo, "BOTTOMRIGHT", wow and -8 or -2, wow and 10 or 2)
+    crest:SetFrameLevel(header:GetFrameLevel() + 3)
+    crest.tex = crest:CreateTexture(nil, "ARTWORK")
+    crest.tex:SetAllPoints()
+    if wow then
         local ring = crest:CreateTexture(nil, "OVERLAY")
         if ring:SetTexture(PORTRAIT_RING) ~= false then
-            local k = crestSize / 20                   -- mêmes proportions que les boutons de minicarte
-            ring:SetSize(53 * k, 53 * k)
-            ring:SetPoint("TOPLEFT", crest, "TOPLEFT", -6 * k, 5 * k)
-            crest.ring = ring
+            ring:SetSize(42.4, 42.4)                  -- mêmes proportions que les boutons de minicarte
+            ring:SetPoint("TOPLEFT", crest, "TOPLEFT", -4.8, 4)
+            Themed(function() local t = Tint(); ring:SetVertexColor(t[1], t[2], t[3]) end)
         end
-        crest.SetBorderColor = function(_, r, g, b) if crest.ring then crest.ring:SetVertexColor(r, g, b) end end
-    else
-        crest = Icon(header, crestSize)
-    end
-    if avFrame then
-        crest:SetPoint("CENTER", avFrame, "BOTTOMRIGHT", -3, 3)
-        crest:SetFrameLevel(avFrame:GetFrameLevel() + 6)
-    else
-        crest:SetPoint("LEFT", 6, 0)
     end
     SetCrest(crest.tex, UI.ICON)
-    Themed(function()
-        if IsWow() then
-            local t = Tint()
-            crest:SetBorderColor(t[1], t[2], t[3], 1)
-        else
-            crest:SetBorderColor(C.gold[1], C.gold[2], C.gold[3], 0.7)
-        end
-    end)
     self.crest = crest
 
-    local idAnchor = avFrame or crest
-    local title = Text(header, 14)
-    title:SetPoint("TOPLEFT", idAnchor, "TOPRIGHT", (IsWow() and 10 or 8) + 24, avFrame and -3 or 1)
-    -- logo à gauche du titre : simple texture, elle ne prend pas la souris (on peut glisser la fenêtre dessus)
-    local logo = header:CreateTexture(nil, "ARTWORK")
-    logo:SetTexture(UI.LOGO)
-    logo:SetSize(18, 18)
-    logo:SetPoint("RIGHT", title, "LEFT", -6, 0)
-    if IsWow() then title:SetFont(FRIZ, 13, "") end
-    Themed(function()
-        if IsWow() then
-            title:SetText("Fly & Forge")
-            title:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
-        else
-            title:SetText("Fly " .. hex(C.gold) .. "&|r Forge")
-        end
-    end)
-    self.subtitle = Text(header, 9, "class")
-    self.subtitle:SetPoint("BOTTOMLEFT", idAnchor, "BOTTOMRIGHT", IsWow() and 10 or 8, avFrame and 4 or 0)
-    self.subtitle:SetWidth(170)                      -- titre actif « Nom le Maître-forge · Horde » tronqué si trop long
-
-    -- clic sur le nom / le titre -> sélecteur de titre (V6) ; on peut aussi y glisser la fenêtre
+    -- nom et titre actif ; clic -> sélecteur de titre (V6) ; on peut aussi y glisser la fenêtre
+    local left = wow and 78 or g.pad + 55
+    self.subtitle = Text(header, wow and 13 or 11, wow and "text" or "muted")
+    if wow then self.subtitle:SetFont(FRIZ, 12, "") end
+    self.subtitle:SetPoint("TOPLEFT", left, wow and -46 or -13)
     local tbtn = CreateFrame("Button", nil, header)
     tbtn:SetPoint("TOPLEFT", self.subtitle, "TOPLEFT", -2, 3)
     tbtn:SetPoint("BOTTOMRIGHT", self.subtitle, "BOTTOMRIGHT", 2, -3)
@@ -1265,13 +1238,11 @@ function UI:BuildHeader(f)
     thl:SetAllPoints()
     thl:SetColorTexture(1, 1, 1, 0.06)
     tbtn:RegisterForClicks("LeftButtonUp")
-    tbtn:RegisterForDrag("LeftButton")
-    tbtn:SetScript("OnDragStart", function() f:StartMoving() end)
-    tbtn:SetScript("OnDragStop", function() f:StopMovingOrSizing(); UI:SaveGeometry() end)
+    Drag(tbtn, f)
     tbtn:SetScript("OnClick", function() UI:OpenTitlePicker() end)
     tbtn:SetScript("OnEnter", function(s) Tooltip(s, { L["Titre"], { L["Clic : choisir un titre parmi ceux débloqués."], 1, 1, 1 } }) end)
     tbtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- effet « glow » des titres prestigieux : léger pulse d'alpha du sous-titre
+    -- effet « glow » des titres prestigieux : léger pulse d'alpha
     local glow = CreateFrame("Frame", nil, header)
     glow:Hide()
     glow.t = 0
@@ -1282,18 +1253,14 @@ function UI:BuildHeader(f)
     glow:SetScript("OnHide", function() UI.subtitle:SetAlpha(1) end)
     self.titleGlow = glow
 
-    -- badge de difficulté NG+ (V7), juste à droite de « Fly & Forge »
+    -- difficulté NG+ (V7) : « Nouvelle partie +3 », détail en infobulle
     local ng = CreateFrame("Frame", nil, header)
-    ng:SetSize(40, 15)
-    ng:SetPoint("LEFT", title, "RIGHT", 6, 0)
+    ng:SetSize(60, 14)
+    if wow then ng:SetPoint("TOPLEFT", left, -64) else ng:SetPoint("LEFT", self.subtitle, "RIGHT", 6, 0) end
     ng:SetFrameLevel(header:GetFrameLevel() + 3)
-    ng.bg = ng:CreateTexture(nil, "BACKGROUND")
-    ng.bg:SetAllPoints()
-    Border(ng, { 1, 1, 1, 1 })
-    ng.text = ng:CreateFontString(nil, "OVERLAY")
-    ng.text:SetFont(IsWow() and FRIZ or FONT, 10, "OUTLINE")
-    ng.text:SetPoint("CENTER", 0, 0)
-    ng.pulse = Pulse(ng, 0.55, 1, 1.08, 0.5)
+    ng.text = Text(ng, wow and 11 or 11, "muted")
+    ng.text:SetPoint("LEFT")
+    ng.pulse = Pulse(ng, 0.55, 1, nil, 0.5)
     ng:EnableMouse(true)
     ng:SetScript("OnEnter", function(s)
         local info = s.info or {}
@@ -1309,50 +1276,42 @@ function UI:BuildHeader(f)
     ng:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.ngBadge = ng
 
-    -- montures actives (V5, 1 ou 2 en V7) : petites icônes à droite du titre ; elles s'illuminent pendant un
-    -- bonus griffon / monture
-    self.mountIcons = {}
-    local prev = ng
-    for i = 1, 2 do
-        local mount = Icon(header, 14)
-        mount:SetPoint("LEFT", prev, "RIGHT", i == 1 and 5 or 3, 0)
-        mount:SetFrameLevel(header:GetFrameLevel() + 3)
-        mount:EnableMouse(true)
-        mount.glow = mount:CreateTexture(nil, "BACKGROUND", nil, -1)
-        mount.glow:SetPoint("TOPLEFT", -3, 3)
-        mount.glow:SetPoint("BOTTOMRIGHT", 3, -3)
-        mount.glow:SetColorTexture(0.35, 0.75, 1, 0.55)
-        mount.glow:Hide()
-        mount.pulse = Pulse(mount, 0.6, 1, 1.12, 0.5)
-        mount:SetScript("OnEnter", function(s)
-            if s.def then
-                Tooltip(s, { s.def.name or L["Monture"], { s.boosting and L["Bonus de voyage actif !"] or L["Monture active"], 0.7, 0.7, 0.7 } })
-            end
-        end)
-        mount:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        mount:Hide()
-        self.mountIcons[i] = mount
-        prev = mount
+    -- or et or/s
+    self.goldText = Text(header, wow and 18 or 21, "gold")
+    self.gpsText = Text(header, 11, wow and "muted" or "text")
+    if wow then
+        self.goldText:SetPoint("TOPRIGHT", -g.pad, -43)
+        self.goldText:SetJustifyH("RIGHT")
+        self.gpsText:SetPoint("TOPRIGHT", -g.pad, -65)
+        self.gpsText:SetJustifyH("RIGHT")
+    else
+        self.goldText:SetPoint("TOPLEFT", left, -28)
+        self.gpsText:SetPoint("BOTTOMLEFT", self.goldText, "BOTTOMRIGHT", 7, 2)
     end
-    self.mountIcon = self.mountIcons[1]
 
-    local close = CreateFrame("Button", nil, header)
-    close:SetSize(16, 16)
-    close:SetPoint("TOPRIGHT", -4, -3)
-    local cbg = Tex(close, "BACKGROUND", C.red, 0)
-    cbg:SetAllPoints()
-    local cx = Text(close, 12, { C.muted[1], C.muted[2], C.muted[3] })
-    cx:SetPoint("CENTER", 0, 0)
-    cx:SetJustifyH("CENTER")
-    cx:SetText("X")
-    close:SetScript("OnEnter", function() cx:SetTextColor(1, 1, 1); cbg:SetColorTexture(C.red[1], C.red[2], C.red[3], 0.55) end)
-    close:SetScript("OnLeave", function() cx:SetTextColor(unpack(C.muted)); cbg:SetColorTexture(C.red[1], C.red[2], C.red[3], 0) end)
+    -- croix, engrenage (réglages), haut-parleur
+    local close
+    if wow then
+        close = Theme.Close(header, 24)
+        close:SetPoint("TOPRIGHT", 1, 0)
+    else
+        close = CreateFrame("Button", nil, header)
+        close:SetSize(18, 18)
+        close:SetPoint("TOPRIGHT", -13, -13)
+        local cx = Text(close, 15, "muted")
+        cx:SetPoint("CENTER")
+        cx:SetText("×")
+        close:SetScript("OnEnter", function() cx:SetTextColor(1, 1, 1) end)
+        close:SetScript("OnLeave", function() cx:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end)
+    end
+    close:SetFrameLevel(header:GetFrameLevel() + 5)
     close:SetScript("OnClick", function() UI:Hide() end)
+    self.closeBtn = close
 
-    -- 0.9 : engrenage à gauche de la croix : ouvre / ferme les réglages (comme le clic droit sur le haut-parleur)
     local gear = CreateFrame("Button", nil, header)
-    gear:SetSize(16, 16)
-    gear:SetPoint("RIGHT", close, "LEFT", -3, 0)
+    gear:SetSize(15, 15)
+    gear:SetPoint("RIGHT", close, "LEFT", wow and -6 or -7, wow and 1 or 0)
+    gear:SetFrameLevel(header:GetFrameLevel() + 5)
     local gi = gear:CreateTexture(nil, "ARTWORK")
     gi:SetTexture("Interface\\Buttons\\UI-OptionsButton")
     gi:SetAllPoints()
@@ -1366,24 +1325,11 @@ function UI:BuildHeader(f)
     gear:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.gearBtn = gear
 
-    if IsWow() then                                  -- bouton de fermeture Blizzard, dans le coin du cadre
-        local ok, cb = pcall(CreateFrame, "Button", nil, f, "UIPanelCloseButton")
-        if ok and cb then
-            cb:SetSize(26, 26)
-            cb:ClearAllPoints()
-            cb:SetPoint("TOPRIGHT", f, "TOPRIGHT", 6, 6)
-            cb:SetFrameLevel(f:GetFrameLevel() + 45)
-            cb:SetScript("OnClick", function() UI:Hide() end)
-            close:Hide()
-            gear:ClearAllPoints()
-            gear:SetPoint("TOPRIGHT", header, "TOPRIGHT", -20, -3)   -- la croix Blizzard déborde dans l'en-tête
-        end
-    end
-
-    -- haut-parleur (sous la croix) : clic gauche = couper / remettre, clic droit = réglages
+    -- clic gauche = couper / remettre, clic droit = réglages
     local spk = CreateFrame("Button", nil, header)
-    spk:SetSize(16, 16)
-    spk:SetPoint("BOTTOMRIGHT", -4, 4)
+    spk:SetSize(15, 15)
+    spk:SetPoint("RIGHT", gear, "LEFT", -7, 0)
+    spk:SetFrameLevel(header:GetFrameLevel() + 5)
     spk.icon = spk:CreateTexture(nil, "ARTWORK")
     spk.icon:SetAllPoints()
     if spk.CreateLine then                          -- trait rouge en diagonale quand c'est coupé
@@ -1420,81 +1366,66 @@ function UI:BuildHeader(f)
     end)
     spk:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.speaker = spk
-
-    -- or et or/s sur une seule ligne, à gauche de la colonne croix / haut-parleur
-    self.gpsText = Text(header, 10, "muted")
-    self.gpsText:SetPoint("RIGHT", header, "RIGHT", -26, 0)
-    self.gpsText:SetJustifyH("RIGHT")
-    self.goldText = Text(header, 17, "gold")
-    self.goldText:SetPoint("RIGHT", self.gpsText, "LEFT", -6, 0)
-    self.goldText:SetJustifyH("RIGHT")
-    self.header = header
 end
 
-local function NewPill(parent, col)
-    local b = CreateFrame("Frame", nil, parent)
-    b:SetHeight(PILL_H)
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints()
-    Border(b, col)
-    b.glow = b:CreateTexture(nil, "BACKGROUND", nil, 1)
-    b.glow:SetPoint("TOPLEFT", 1, -1); b.glow:SetPoint("TOPRIGHT", -1, -1); b.glow:SetHeight(math.floor(PILL_H / 2))
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetSize(PILL_H - 4, PILL_H - 4)
-    b.icon:SetPoint("LEFT", 3, 0)
-    b.icon:SetTexCoord(TC1, TC2, TC1, TC2)
-    b.text = Text(b, 10, { 1, 1, 1 })
-    b.text:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
-    function b:SetColor(c)
-        self.bg:SetColorTexture(c[1], c[2], c[3], 0.16)
-        self:SetBorderColor(c[1], c[2], c[3], 0.55)
-        Gradient(self.glow, "VERTICAL", { c[1], c[2], c[3], 0 }, { c[1], c[2], c[3], 0.18 })
-        self.text:SetTextColor(c[1], c[2], c[3])
-    end
-    b:SetColor(col)
-    b:Hide()
-    return b
+-- largeur du nom : jamais sur l'or (« wow ») ni sur les boutons (« moderne »), coupé au besoin
+function UI:LayoutHeader()
+    local sub, ng = self.subtitle, self.ngBadge
+    if not sub or not self.frame then return end
+    local w = self.frame:GetWidth() or W
+    sub:SetWidth(0)
+    local want = math.ceil(sub:GetStringWidth() or 0) + 2
+    local ngW = math.ceil(ng.text:GetStringWidth() or 0) + 4
+    ng:SetWidth(ngW)
+    local room
+    if IsWow() then room = w - 78 - 14 - GEO.wow.pad - math.ceil(self.goldText:GetStringWidth() or 0)
+    else room = w - (GEO.moderne.pad + 55) - 90 - ngW end
+    sub:SetWidth(math.max(60, math.min(want, room)))
 end
 
-function UI:BuildPills(f)
-    local bar = CreateFrame("Frame", nil, f)
-    bar:SetPoint("TOPLEFT", self.header, "BOTTOMLEFT", 0, -GAP)
-    bar:SetPoint("TOPRIGHT", self.header, "BOTTOMRIGHT", 0, -GAP)
-    bar:SetHeight(PILL_H)
+-- bonus en cours (griffon, monture, file…, sorts actifs) : petites icônes, détail en infobulle
+local BONUS_ICON = 16
+function UI:BuildPills()
+    local wow = IsWow()
+    local bar = CreateFrame("Frame", nil, self.header)
+    bar:SetSize(BONUS_ICON, BONUS_ICON)
+    if wow then bar:SetPoint("LEFT", self.ngBadge, "RIGHT", 6, 0) else bar:SetPoint("TOPRIGHT", -(GEO.moderne.pad - 1), -40) end
+    bar:SetFrameLevel(self.header:GetFrameLevel() + 3)
     self.pillBar = bar
-    self.noBonus = Text(bar, 9, "muted")
-    self.noBonus:SetPoint("LEFT", 2, 0)
-    self.noBonus:SetWidth(W - M * 2)
-    self.noBonus:SetText(L["Aucun bonus : griffon, monture, file, artisanat ou pêche pour accélérer."])
-    self.badges = {}
+    local function New(color)
+        local b = MiniIcon(bar, BONUS_ICON)
+        b:SetBorderColor(color[1], color[2], color[3], 1)
+        b:SetScript("OnEnter", function(s) if s.tip then Tooltip(s, s.tip) end end)
+        return b
+    end
+    -- aucun bonus : icône grisée, l'infobulle dit comment en avoir
+    self.noBonus = New({ 0.4, 0.4, 0.4 })
+    self.noBonus.tex:SetTexture(UI.BONUS_INFO[1].icon)
+    self.noBonus.tex:SetDesaturated(true)
+    self.noBonus:SetAlpha(0.45)
+    self.noBonus.tip = { L["Bonus"], { L["Aucun bonus : griffon, monture, file, artisanat ou pêche pour accélérer."], 1, 1, 1 } }
+    self.badges, self.buffPills = {}, {}
     for _, info in ipairs(UI.BONUS_INFO) do
-        local b = NewPill(bar, info.color or C.green)
-        b.icon:SetTexture(info.icon)
+        local b = New(info.color or C.green)
+        b.tex:SetTexture(info.icon)
         self.badges[info.key] = b
     end
-    self.buffPills = {}
-    for i = 1, MAX_BUFF_PILLS do
-        self.buffPills[i] = NewPill(bar, C.class)
-    end
+    for i = 1, MAX_BUFF_PILLS do self.buffPills[i] = New(C.class) end
 end
 
-function UI:BuildSpells(f)
-    local card = Card(f)
-    card:SetPoint("TOPLEFT", self.pillBar, "BOTTOMLEFT", 0, -GAP)
-    card:SetPoint("TOPRIGHT", self.pillBar, "BOTTOMRIGHT", 0, -GAP)
-    card:SetHeight(SPELL_H)
-    self.spellCard = card
+-- 4 sorts à droite de la ligne de clic : icône, recharge, temps restant ; le reste en infobulle
+local SPELL_ICON, SPELL_STEP = 36, 45
+function UI:BuildSpells()
+    local row = self.clickCard
     self.spellSlots = {}
     local spells = ns.Data.SPELLS or {}
-    local slotW = math.floor((W - M * 2 - 12) / 4)
-    local ICON = SPELL_H - 10
-    for i = 1, math.min(4, #spells) do
-        local def = spells[i]
-        local s = CreateFrame("Button", nil, card)
-        s:SetSize(ICON, ICON)
-        s:SetPoint("LEFT", card, "LEFT", 6 + (i - 1) * slotW, 0)
-        s.def = def
-        s.icon = Icon(s, ICON)
+    local n = math.min(4, #spells)
+    for i = 1, n do
+        local s = CreateFrame("Button", nil, row)
+        s:SetSize(SPELL_ICON, SPELL_ICON)
+        s:SetPoint("RIGHT", row, "RIGHT", -(n - i) * SPELL_STEP, 0)
+        s.def = spells[i]
+        s.icon = Icon(s, SPELL_ICON)
         s.icon:SetAllPoints()
         s.cd = CreateFrame("Cooldown", nil, s, "CooldownFrameTemplate")
         s.cd:SetPoint("TOPLEFT", s.icon.tex, "TOPLEFT")
@@ -1506,18 +1437,15 @@ function UI:BuildSpells(f)
         over:SetFrameLevel(s.cd:GetFrameLevel() + 2)
         s.lock = over:CreateTexture(nil, "OVERLAY")
         s.lock:SetTexture(LOCK)
-        s.lock:SetSize(14, 14)
+        s.lock:SetSize(16, 16)
         s.lock:SetPoint("CENTER")
         s.lock:Hide()
         local hl = s:CreateTexture(nil, "HIGHLIGHT")
         hl:SetColorTexture(1, 1, 1, 0.12)
         hl:SetAllPoints()
-        s.name = Text(card, 10, "class")
-        s.name:SetPoint("TOPLEFT", s, "TOPRIGHT", 5, -1)
-        s.name:SetWidth(slotW - ICON - 10)
-        s.status = Text(card, 9, "muted")
-        s.status:SetPoint("BOTTOMLEFT", s, "BOTTOMRIGHT", 5, 1)
-        s.status:SetWidth(slotW - ICON - 10)
+        s.status = Text(over, 11, "text", "OUTLINE")
+        s.status:SetPoint("BOTTOM", 0, 2)
+        s.status:SetJustifyH("CENTER")
         s.bounce = Bounce(s, 0.85)
         s:RegisterForClicks("LeftButtonUp")
         s:SetScript("OnClick", function(self2)
@@ -1535,20 +1463,6 @@ function UI:BuildSpells(f)
         s:SetScript("OnLeave", function() GameTooltip:Hide() end)
         s.readyAt = 0
         self.spellSlots[i] = s
-    end
-end
-
--- répartit les 4 sorts sur la largeur courante de la fenêtre
-function UI:LayoutSpells(width)
-    local card = self.spellCard
-    if not card or not self.spellSlots then return end
-    local slotW = math.floor(((width or W) - M * 2 - 12) / 4)
-    local ICON = SPELL_H - 10
-    for i, s in ipairs(self.spellSlots) do
-        s:ClearAllPoints()
-        s:SetPoint("LEFT", card, "LEFT", 6 + (i - 1) * slotW, 0)
-        s.name:SetWidth(slotW - ICON - 10)
-        s.status:SetWidth(slotW - ICON - 10)
     end
 end
 
@@ -1596,32 +1510,390 @@ function UI:SpellTooltip(s)
     Tooltip(s, lines)
 end
 
+-- Scène : le boss de la zone en 3D, son nom, sa zone ; le mob en cours en bas à gauche, l'avatar du joueur en bas à droite.
+-- Un modèle 3D est un cadre : il passe devant les textes de son parent. Les textes vivent donc dans `over`, plus haut.
+function UI:BuildScene(f)
+    local wow = IsWow()
+    local g = GEO[STYLE]
+    local sc = CreateFrame("Frame", nil, f)
+    sc:SetPoint("TOPLEFT", g.sx, -g.head)
+    sc:SetPoint("TOPRIGHT", -g.sx, -g.head)
+    sc:SetHeight(SCENE_MAX)
+    sc:SetFrameLevel(f:GetFrameLevel() + 1)
+    if sc.SetClipsChildren then pcall(sc.SetClipsChildren, sc, true) end   -- garde-fou : rien ne déborde
+    self.scene = sc
+    self.bossCard = sc
+    local bg = sc:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    Themed(function()
+        if wow then Gradient(bg, "VERTICAL", { 0.075, 0.105, 0.185, 1 }, { 0.035, 0.050, 0.095, 1 })
+        else Gradient(bg, "VERTICAL", C.cardTop, C.card) end
+    end)
+    if wow then
+        local edge = CreateFrame("Frame", nil, sc)
+        edge:SetAllPoints()
+        edge:SetFrameLevel(sc:GetFrameLevel() + 12)
+        Border(edge, { 0.30, 0.29, 0.27, 1 })
+    end
+
+    -- modèle (repli : grande icône). `stage` porte les deux : caché en bande, fondu à la mort du boss
+    local stage = CreateFrame("Frame", nil, sc)
+    stage:SetPoint("TOPLEFT", 1, -1)
+    stage:SetPoint("BOTTOMRIGHT", -1, 1)
+    stage:SetFrameLevel(sc:GetFrameLevel() + 1)
+    sc.stage = stage
+    local okM, model = pcall(CreateFrame, "PlayerModel", nil, stage)
+    if okM and model and model.ClearModel then
+        model:SetPoint("TOPLEFT", 0, -14)
+        model:SetPoint("BOTTOMRIGHT")
+        -- fin d'animation : au repos, ou pose morte figée (Dead) après la mort
+        model:SetScript("OnAnimFinished", function(m) pcall(m.SetAnimation, m, sc.dying and ANIM.dead or ANIM.stand) end)
+        sc.model = model
+    end
+    sc.fallback = stage:CreateTexture(nil, "ARTWORK")
+    sc.fallback:SetSize(84, 84)
+    sc.fallback:SetPoint("CENTER", 0, -8)
+    sc.fallback:SetTexCoord(TC1, TC2, TC1, TC2)
+    sc.fallback:Hide()
+    sc.t = 0
+    stage:SetScript("OnUpdate", function(_, dt)          -- rotation douce
+        sc.t = sc.t + (dt or 0)
+        if sc.model and sc.model:IsShown() and sc.model.SetFacing and not sc.dying then
+            pcall(sc.model.SetFacing, sc.model, math.sin(sc.t * 0.6) * 0.35)
+        end
+    end)
+    -- mort : animation, pose morte ~2 s, puis fondu ; le boss suivant se charge après
+    local die = stage:CreateAnimationGroup()
+    local da = die:CreateAnimation("Alpha")
+    da:SetFromAlpha(1)
+    da:SetToAlpha(0)
+    da:SetStartDelay(2.6)
+    da:SetDuration(0.6)
+    die:SetScript("OnFinished", function() UI:EndBossDeath() end)
+    sc.die = die
+    -- masquée en pleine mort (combat, Alt+Z) : OnFinished peut ne jamais venir
+    sc:SetScript("OnHide", function() UI:EndBossDeath() end)
+
+    local over = CreateFrame("Frame", nil, sc)
+    over:SetAllPoints()
+    over:SetFrameLevel(sc:GetFrameLevel() + 8)
+    sc.over = over
+
+    -- halo rouge du combat, sur les bords
+    local bossGlow = CreateFrame("Frame", nil, over)
+    bossGlow:SetAllPoints()
+    Border(bossGlow, C.red)
+    Themed(function() bossGlow:SetBorderColor(C.red[1], C.red[2], C.red[3], 1) end)
+    bossGlow.ag = Pulse(bossGlow, 0.25, 0.85, nil, 0.6)
+    bossGlow:Hide()
+    self.bossGlow = bossGlow
+
+    self.bossName = Text(over, 15)
+    if wow then self.bossName:SetFont(FRIZ, 14, "") end
+    self.zoneText = Text(over, 11, "muted")
+    self.zoneCount = Text(over, 12, "text")
+    self.zoneCount:SetPoint("TOPRIGHT", -10, -11)
+    self.zoneCount:SetJustifyH("RIGHT")
+    -- messages courts (boss vaincu, incantation…) : remplacent un instant la ligne de zone
+    self.bossMsg = Text(over, 12, "gold")
+    self.bossMsg:SetPoint("TOPLEFT", self.zoneText, "TOPLEFT", 0, 1)
+    self.bossMsg:SetPoint("RIGHT", self.zoneText, "RIGHT")
+    self.bossMsg:Hide()
+    -- progression de la zone (mobs tués), en bas de la scène
+    local zbar = CreateFrame("Frame", nil, over)
+    zbar:SetPoint("BOTTOMLEFT", 1, 1)
+    zbar:SetPoint("BOTTOMRIGHT", -1, 1)
+    self.zoneBar = Track(zbar, 3)
+
+    -- mob en cours : icône, nom, niveau et or
+    local mob = CreateFrame("Frame", nil, over)
+    mob:SetPoint("BOTTOMLEFT", 10, 11)
+    mob:SetSize(190, 34)
+    mob:EnableMouse(true)
+    mob:SetScript("OnEnter", function(s) if s.tip then Tooltip(s, s.tip) end end)
+    mob:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.mobCard = mob
+    local bi = Icon(mob, 34)
+    bi:SetPoint("LEFT")
+    self.enemyIcon = bi
+    self.mobName = Text(mob, 12)
+    self.mobName:SetPoint("TOPLEFT", bi, "TOPRIGHT", 7, -3)
+    self.mobName:SetPoint("RIGHT", mob, "RIGHT")
+    self.bossInfo = Text(mob, 10, "muted")
+    self.bossInfo:SetPoint("BOTTOMLEFT", bi, "BOTTOMRIGHT", 7, 3)
+    self.bossInfo:SetPoint("RIGHT", mob, "RIGHT")
+
+    -- effet de kill : l'ancien ennemi glisse à gauche et s'efface, le nouveau apparaît
+    local ghost = CreateFrame("Frame", nil, mob)
+    ghost:SetSize(34, 34)
+    ghost:SetPoint("CENTER", bi, "CENTER")
+    ghost:SetFrameLevel(bi:GetFrameLevel() + 3)
+    ghost.tex = ghost:CreateTexture(nil, "ARTWORK")
+    ghost.tex:SetPoint("TOPLEFT", 2, -2)
+    ghost.tex:SetPoint("BOTTOMRIGHT", -2, 2)
+    ghost.tex:SetTexCoord(TC1, TC2, TC1, TC2)
+    local gag = ghost:CreateAnimationGroup()
+    local gmove = gag:CreateAnimation("Translation")
+    gmove:SetOffset(0, 22)
+    gmove:SetDuration(0.25)
+    gmove:SetSmoothing("IN")
+    local gfade = gag:CreateAnimation("Alpha")
+    gfade:SetFromAlpha(1)
+    gfade:SetToAlpha(0)
+    gfade:SetDuration(0.25)
+    gag:SetScript("OnFinished", function() ghost:Hide() end)
+    ghost.ag = gag
+    ghost:Hide()
+    self.ghost = ghost
+    local pop = bi:CreateAnimationGroup()
+    local pa = pop:CreateAnimation("Alpha")
+    pa:SetFromAlpha(0)
+    pa:SetToAlpha(1)
+    pa:SetDuration(0.22)
+    local ps = pop:CreateAnimation("Scale")
+    if ps.SetScaleFrom then
+        ps:SetScaleFrom(0.6, 0.6)
+        ps:SetScaleTo(1, 1)
+    else
+        ps:SetScale(1, 1)
+    end
+    ps:SetOrigin("CENTER", 0, 0)
+    ps:SetDuration(0.22)
+    ps:SetSmoothing("OUT")
+    bi.pop = pop
+
+    -- avatar 3D du joueur (V6) : attaque aux clics, joie après un boss
+    local AVW, AVH = 58, 64
+    local av = CreateFrame("Frame", nil, sc)
+    av:SetSize(AVW, AVH)
+    av:SetPoint("BOTTOMRIGHT", -6, 5)
+    av:SetFrameLevel(sc:GetFrameLevel() + 6)
+    if av.SetClipsChildren then pcall(av.SetClipsChildren, av, true) end
+    local okA, am = pcall(CreateFrame, "PlayerModel", nil, av)
+    if okA and am and am.SetUnit then
+        am:SetAllPoints()
+        am:SetScript("OnAnimFinished", function(m) pcall(m.SetAnimation, m, ANIM.stand) end)
+        self.avatar = am
+    end
+    self.avatarFrame = av
+
+    -- à côté de l'avatar : montures actives (V5, 1 ou 2 en V7 ; elles s'illuminent pendant un bonus griffon / monture)
+    -- et mascottes actives (elles gigotent)
+    self.mountIcons, self.petIcons = {}, {}
+    for i = 1, 2 do
+        local mount = MiniIcon(over, 18)
+        mount:SetPoint("BOTTOMRIGHT", -(AVW + 10) - (i - 1) * 22, 34)
+        mount.glow = mount:CreateTexture(nil, "BACKGROUND", nil, -1)
+        mount.glow:SetPoint("TOPLEFT", -3, 3)
+        mount.glow:SetPoint("BOTTOMRIGHT", 3, -3)
+        mount.glow:SetColorTexture(0.35, 0.75, 1, 0.55)
+        mount.glow:Hide()
+        mount.pulse = Pulse(mount, 0.6, 1, 1.12, 0.5)
+        mount:SetScript("OnEnter", function(s)
+            if s.def then
+                Tooltip(s, { s.def.name or L["Monture"], { s.boosting and L["Bonus de voyage actif !"] or L["Monture active"], 0.7, 0.7, 0.7 } })
+            end
+        end)
+        self.mountIcons[i] = mount
+        local pet = MiniIcon(over, 18)
+        pet:SetPoint("BOTTOMRIGHT", -(AVW + 10) - (i - 1) * 22, 11)
+        local wig = pet:CreateAnimationGroup()
+        wig:SetLooping("BOUNCE")
+        local hop = wig:CreateAnimation("Translation")
+        hop:SetOffset(0, 3)
+        hop:SetDuration(i == 1 and 0.45 or 0.55)     -- rythmes décalés : les deux ne sautent pas ensemble
+        hop:SetSmoothing("IN_OUT")
+        pet.wig = wig
+        pet:SetScript("OnEnter", function(s)
+            if s.def then Tooltip(s, { s.def.name or L["Mascotte"], { L["Mascotte active"], 0.7, 0.7, 0.7 } }) end
+        end)
+        self.petIcons[i] = pet
+    end
+
+    -- affixes mythiques : petites icônes sous le compteur
+    self.affixIcons = {}
+    for i = 1, 4 do
+        local a = MiniIcon(over, 18)
+        a:SetPoint("TOPRIGHT", -10 - (i - 1) * 21, -28)
+        a:SetScript("OnEnter", function(s)
+            if s.def then Tooltip(s, { s.def.name or L["Affixe"], s.def.desc or "" }) end
+        end)
+        self.affixIcons[i] = a
+    end
+
+    -- flash à la mort du boss
+    local flash = CreateFrame("Frame", nil, sc)
+    flash:SetAllPoints()
+    flash:SetFrameLevel(sc:GetFrameLevel() + 10)
+    local ft = flash:CreateTexture(nil, "OVERLAY")
+    ft:SetAllPoints()
+    Themed(function()
+        Gradient(ft, "VERTICAL", { C.gold[1], C.gold[2], C.gold[3], 0.05 }, { C.gold[1], C.gold[2], C.gold[3], 0.45 })
+    end)
+    flash:SetAlpha(0)
+    flash:Hide()
+    local fag = flash:CreateAnimationGroup()
+    local fa = fag:CreateAnimation("Alpha")
+    fa:SetFromAlpha(1)
+    fa:SetToAlpha(0)
+    fa:SetDuration(0.8)
+    fag:SetScript("OnFinished", function() flash:Hide() end)
+    flash.ag = fag
+    self.flash = flash
+end
+
+-- Sous la scène : la barre (PV du mob ou du boss, ou garnison bloquée), puis l'emplacement `slot` : bouton de défi, ou
+-- chrono + incantation pendant un combat. En bande, `slot` passe à droite de la scène réduite.
+function UI:BuildAction(f)
+    local hp = Bar(f, nil, BAR_H, "red")
+    hp:SetFrameLevel(f:GetFrameLevel() + 3)
+    hp.text:SetFont(FONT, 11, "OUTLINE")
+    self.hpBar = hp
+    -- 0.9 : garnison bloquée : le texte est dans la barre, le détail au survol
+    local why = CreateFrame("Frame", nil, hp)
+    why:SetAllPoints()
+    why:SetFrameLevel(hp:GetFrameLevel() + 3)
+    why:EnableMouse(true)
+    why.text = Text(why, 11, "text", "OUTLINE")
+    why.text:SetPoint("LEFT", 4, 0)
+    why.text:SetPoint("RIGHT", -4, 0)
+    why.text:SetJustifyH("CENTER")
+    why:SetScript("OnEnter", function(s) if s.info then Tooltip(s, UI:BlockLines(s.info)) end end)
+    why:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    why:Hide()
+    self.whyRow = why
+
+    local slot = CreateFrame("Frame", nil, f)
+    slot:SetFrameLevel(f:GetFrameLevel() + 14)         -- au-dessus de la scène quand il y est logé
+    self.actionSlot = slot
+
+    local chGlow = CreateFrame("Frame", nil, slot)
+    chGlow:SetPoint("TOPLEFT", -2, 2)
+    chGlow:SetPoint("BOTTOMRIGHT", 2, -2)
+    chGlow:SetFrameLevel(slot:GetFrameLevel())
+    local cgt = chGlow:CreateTexture(nil, "BACKGROUND")
+    cgt:SetAllPoints()
+    Themed(function() cgt:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.40) end)
+    chGlow.ag = Pulse(chGlow, 0.15, 0.7, nil, 0.8)
+    chGlow:Hide()
+    local ch = Button(slot, nil, nil, L["Défier le boss"], "challenge")
+    ch:SetAllPoints()
+    ch:SetFrameLevel(slot:GetFrameLevel() + 2)
+    ch.glow = chGlow
+    ch:SetScript("OnClick", function()
+        if ns.F.ChallengeBoss and ns.F:ChallengeBoss() then
+            UI:RequestRefresh()
+        end
+    end)
+    ch:HookScript("OnEnter", function(s)
+        Tooltip(s, { L["Défier le boss"], { L["Tu as 30 secondes pour le vaincre. En cas d'échec, continue de farmer et réessaie."], 1, 1, 1 } })
+    end)
+    ch:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    self.challengeBtn = ch
+
+    -- chrono du boss (30 s) ou de la clé mythique : barre fine qui se vide, rouge sous 10 s
+    local timer = Bar(slot, nil, 12, "gold")
+    timer:SetPoint("TOPLEFT")
+    timer:SetPoint("TOPRIGHT")
+    timer.text:SetFont(FONT, 10, "OUTLINE")
+    timer:Hide()
+    timer:SetScript("OnUpdate", function(s)
+        local ends = s.ends
+        if not ends then return end
+        local left = math.max(0, ends - GetTime())
+        local total = s.total or 30
+        local frac = total > 0 and left / total or 0
+        s:SetProgress(frac)
+        if s.marks then
+            -- chrono mythique global : or (+3 possible), orange (+2), rouge (+1 puis hors délai)
+            local m1, m2 = s.marks[1], s.marks[2]
+            local key, tier
+            if m1 and frac >= m1.pos then key, tier = "gold", m1.label
+            elseif m2 and frac >= m2.pos then key, tier = ORANGE, m2.label
+            else key, tier = "red", (left > 0) and "+1" or nil end
+            if s.colorKey ~= key then s:SetColorKey(key) end
+            if left > 0 then
+                s.text:SetText(Clock(left) .. (tier and ("  " .. tier) or ""))
+            else
+                s.text:SetText(L["Hors délai"])
+            end
+        else
+            local key = left < 10 and "red" or "gold"
+            if s.colorKey ~= key then s:SetColorKey(key) end
+            s.text:SetText(L["Chrono : %s"]:format(Secs1(left)))
+        end
+    end)
+    -- repères des seuils mythiques (+3 / +2) sur la barre, créés une fois
+    timer.markTex, timer.markText = {}, {}
+    for i = 1, 2 do
+        local mt = timer:CreateTexture(nil, "OVERLAY", nil, 2)
+        mt:SetColorTexture(1, 1, 1, 0.85)
+        mt:SetWidth(1)
+        mt:Hide()
+        local ml = timer:CreateFontString(nil, "OVERLAY")
+        ml:SetFont(FONT, 7, "OUTLINE")
+        ml:SetTextColor(1, 1, 1)
+        ml:Hide()
+        timer.markTex[i], timer.markText[i] = mt, ml
+    end
+    self.timerBar = timer
+
+    -- incantation (boss uniquement) : icône + barre + bouton Interrompre ; sans incantation, une ligne d'aide
+    local castRow = CreateFrame("Frame", nil, slot)
+    castRow:SetPoint("BOTTOMLEFT")
+    castRow:SetPoint("BOTTOMRIGHT")
+    castRow:SetHeight(14)
+    castRow:Hide()
+    local castIcon = Icon(castRow, 14)
+    castIcon:SetPoint("LEFT")
+    local castBar = Bar(castRow, nil, 14, ORANGE)
+    castBar:SetPoint("LEFT", castIcon, "RIGHT", 3, 0)
+    castBar:SetPoint("RIGHT", castRow, "RIGHT", -96, 0)
+    castBar.text:SetFont(FONT, 10, "OUTLINE")
+    local intr = Button(castRow, 92, 14, L["Interrompre"], "danger")
+    intr:GetFontString():SetFont(FONT, 10, "")
+    intr:SetPoint("RIGHT")
+    intr:SetScript("OnClick", function() ns.F:Interrupt() end)
+    castRow:SetScript("OnUpdate", function(row)
+        local cast = row.cast
+        if not cast then return end
+        local now = GetTime()
+        local start, stop = cast.start or now, cast.endTime or now
+        local total = stop - start
+        castBar:SetProgress(total > 0 and (now - start) / total or 1)
+        castBar.text:SetText((cast.name or L["Incantation"]) .. "  " .. Secs1(math.max(0, stop - now)))
+    end)
+    castRow.icon, castRow.bar, castRow.button = castIcon, castBar, intr
+    self.castRow = castRow
+    local idle = Text(slot, 10, "muted")
+    idle:SetPoint("BOTTOM", 0, 1)
+    idle:SetJustifyH("CENTER")
+    idle:SetText(L["Aucune incantation en cours"])
+    idle:Hide()
+    self.castIdle = idle
+end
+
+-- Ligne de clic : bouton du sort principal, or par clic, ressource ; les 4 sorts à droite (BuildSpells)
 function UI:BuildPlay(f)
-    -- carte du clic -----------------------------------------------------
-    local cc = Card(f)
-    cc:SetPoint("TOPLEFT", self.spellCard, "BOTTOMLEFT", 0, -GAP)
-    cc:SetSize(CLICK_W, PLAY_MOB)
+    local cc = CreateFrame("Frame", nil, f)
+    cc:SetHeight(CLICK_H)
+    cc:SetFrameLevel(f:GetFrameLevel() + 3)
     self.clickCard = cc
 
     local b = CreateFrame("Button", nil, cc)
-    b:SetSize(42, 42)
-    b:SetPoint("CENTER", 0, 17)                      -- bouton + 2 lignes centrés ; la barre de ressource reste en bas
+    b:SetSize(CLICK_H, CLICK_H)
+    b:SetPoint("LEFT")
     b:SetFrameLevel(cc:GetFrameLevel() + 3)
 
     -- halo d'accent qui pulse derrière le bouton
     local halo = CreateFrame("Frame", nil, cc)
     halo:SetPoint("CENTER", b, "CENTER")
-    halo:SetSize(52, 52)
+    halo:SetSize(CLICK_H + 8, CLICK_H + 8)
     halo:SetFrameLevel(cc:GetFrameLevel() + 1)
     local h1 = halo:CreateTexture(nil, "BACKGROUND")
     h1:SetAllPoints()
-    local h2 = halo:CreateTexture(nil, "BORDER")
-    h2:SetPoint("TOPLEFT", 5, -5); h2:SetPoint("BOTTOMRIGHT", -5, 5)
-    Themed(function()
-        h1:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.35)
-        h2:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.18)
-    end)
-    halo.ag = Pulse(halo, 0.25, 0.8, 1.08, 1.2)
+    Themed(function() h1:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.35) end)
+    halo.ag = Pulse(halo, 0.2, 0.7, nil, 1.2)
     self.halo = halo
 
     b.bg = b:CreateTexture(nil, "BACKGROUND")
@@ -1708,45 +1980,15 @@ function UI:BuildPlay(f)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.clickBtn = b
 
-    self.clickText = Text(cc, 10, "gold")
-    self.clickText:SetPoint("TOP", b, "BOTTOM", 0, -3)
-    self.clickText:SetJustifyH("CENTER")
-    self.clickDmg = Text(cc, 9, "muted")
-    self.clickDmg:SetPoint("TOP", self.clickText, "BOTTOM", 0, 0)
-    self.clickDmg:SetJustifyH("CENTER")
+    self.clickText = Text(cc, 11, "gold")
+    self.clickText:SetPoint("TOPLEFT", CLICK_H + 9, -5)
+    self.clickText:SetPoint("RIGHT", cc, "RIGHT", -(3 * SPELL_STEP + SPELL_ICON + 10), 0)
 
-    -- mascottes actives (V5, 1 ou 2 en V7) : petites icônes qui gigotent dans les coins hauts de la carte du clic
-    self.petIcons = {}
-    for i = 1, 2 do
-        local pet = CreateFrame("Frame", nil, cc)
-        pet:SetSize(18, 18)
-        if i == 1 then pet:SetPoint("TOPLEFT", 3, -3) else pet:SetPoint("TOPRIGHT", -3, -3) end
-        pet:SetFrameLevel(cc:GetFrameLevel() + 4)
-        pet.tex = pet:CreateTexture(nil, "ARTWORK")
-        pet.tex:SetAllPoints()
-        pet.tex:SetTexCoord(TC1, TC2, TC1, TC2)
-        local wig = pet:CreateAnimationGroup()
-        wig:SetLooping("BOUNCE")
-        local hop = wig:CreateAnimation("Translation")
-        hop:SetOffset(0, 3)
-        hop:SetDuration(i == 1 and 0.45 or 0.55)     -- rythmes décalés : les deux ne sautent pas ensemble
-        hop:SetSmoothing("IN_OUT")
-        pet.wig = wig
-        pet:EnableMouse(true)
-        pet:SetScript("OnEnter", function(s)
-            if s.def then Tooltip(s, { s.def.name or L["Mascotte"], { L["Mascotte active"], 0.7, 0.7, 0.7 } }) end
-        end)
-        pet:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        pet:Hide()
-        self.petIcons[i] = pet
-    end
-    self.petIcon = self.petIcons[1]
-
-    -- barre de ressource (mana / rage / énergie… selon la classe), fine, en bas de la carte du clic
-    local res = Bar(cc, nil, 9, { 0.20, 0.45, 1.00 })
-    res:SetPoint("BOTTOMLEFT", 5, 4)
-    res:SetPoint("BOTTOMRIGHT", -5, 4)
-    res.text:SetFont(FONT, 8, "OUTLINE")
+    -- barre de ressource (mana / rage / énergie… selon la classe)
+    local res = Bar(cc, nil, 14, { 0.20, 0.45, 1.00 })
+    res:SetPoint("BOTTOMLEFT", CLICK_H + 9, 6)
+    res:SetPoint("BOTTOMRIGHT", -(3 * SPELL_STEP + SPELL_ICON + 9), 6)
+    res.text:SetFont(FONT, 10, "OUTLINE")
     res:EnableMouse(true)
     res:SetScript("OnEnter", function(s)
         local r = ns.F.GetResource and ns.F:GetResource()
@@ -1801,255 +2043,20 @@ function UI:BuildPlay(f)
     res.exhaust = ex
     res:Hide()                                       -- affichée dès que F:GetResource() existe
     self.resBar = res
+end
 
-    -- carte Ennemi (V3) : zone + progression, cible (mob ou boss), chrono, incantation, défi
-    local p = Card(f)
-    p:SetPoint("TOPLEFT", cc, "TOPRIGHT", GAP, 0)
-    p:SetPoint("TOPRIGHT", self.spellCard, "BOTTOMRIGHT", 0, -GAP)
-    p:SetHeight(PLAY_MOB)
-    self.bossCard = p
-
-    -- en-tête : « Zone 4 · Marais des Chagrins »  ………  « 37 / 100 », barre fine
-    self.zoneText = Text(p, 10, "text")
-    self.zoneText:SetPoint("TOPLEFT", 8, -6)
-    self.zoneText:SetPoint("RIGHT", p, "RIGHT", -58, 0)
-    self.zoneCount = Text(p, 10, "muted")
-    self.zoneCount:SetPoint("TOPRIGHT", -8, -6)
-    self.zoneCount:SetJustifyH("RIGHT")
-    local zbar = Bar(p, nil, 4, "accent")
-    zbar:SetPoint("TOPLEFT", 8, -19)
-    zbar:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-    zbar.text:Hide()
-    self.zoneBar = zbar
-
-    -- cible : icône (avec halo rouge en boss), nom, sous-titre, PV
-    local bossGlow = CreateFrame("Frame", nil, p)
-    bossGlow:SetSize(44, 44)
-    bossGlow:SetPoint("TOPLEFT", 4, -24)
-    Tex(bossGlow, "BACKGROUND", C.red, 0.45):SetAllPoints()
-    bossGlow.ag = Pulse(bossGlow, 0.25, 0.85, 1.06, 0.6)
-    bossGlow:Hide()
-    self.bossGlow = bossGlow
-
-    local bi = Icon(p, 36)
-    bi:SetPoint("CENTER", bossGlow, "CENTER")
-    bi:SetFrameLevel(bossGlow:GetFrameLevel() + 2)
-    self.enemyIcon = bi
-    self.bossIcon = bi                     -- alias V2 (point faible, critiques)
-
-    -- effet de kill : l'ancien ennemi glisse à gauche et s'efface, le nouveau apparaît
-    local ghost = CreateFrame("Frame", nil, p)
-    ghost:SetSize(36, 36)
-    ghost:SetPoint("CENTER", bi, "CENTER")
-    ghost:SetFrameLevel(bi:GetFrameLevel() + 3)
-    ghost.tex = ghost:CreateTexture(nil, "ARTWORK")
-    ghost.tex:SetPoint("TOPLEFT", 2, -2)
-    ghost.tex:SetPoint("BOTTOMRIGHT", -2, 2)
-    ghost.tex:SetTexCoord(TC1, TC2, TC1, TC2)
-    local gag = ghost:CreateAnimationGroup()
-    local gmove = gag:CreateAnimation("Translation")
-    gmove:SetOffset(-24, 0)
-    gmove:SetDuration(0.25)
-    gmove:SetSmoothing("IN")
-    local gfade = gag:CreateAnimation("Alpha")
-    gfade:SetFromAlpha(1)
-    gfade:SetToAlpha(0)
-    gfade:SetDuration(0.25)
-    gag:SetScript("OnFinished", function() ghost:Hide() end)
-    ghost.ag = gag
-    ghost:Hide()
-    self.ghost = ghost
-    local pop = bi:CreateAnimationGroup()
-    local pa = pop:CreateAnimation("Alpha")
-    pa:SetFromAlpha(0)
-    pa:SetToAlpha(1)
-    pa:SetDuration(0.22)
-    local ps = pop:CreateAnimation("Scale")
-    if ps.SetScaleFrom then
-        ps:SetScaleFrom(0.6, 0.6)
-        ps:SetScaleTo(1, 1)
-    else
-        ps:SetScale(1, 1)
-    end
-    ps:SetOrigin("CENTER", 0, 0)
-    ps:SetDuration(0.22)
-    ps:SetSmoothing("OUT")
-    bi.pop = pop
-
-    self.bossName = Text(p, 13)
-    self.bossName:SetPoint("TOPLEFT", bi, "TOPRIGHT", 8, 1)
-    self.bossName:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-    self.bossTier = Text(p, 9, "muted")
-    self.bossTier:SetPoint("TOPLEFT", self.bossName, "BOTTOMLEFT", 0, -1)
-    self.bossTier:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-
-    -- barre de PV : dégradé, liseré clair en haut, texte centré
-    local hp = Bar(p, nil, 14, { 1.0, 0.36, 0.30 })
-    hp:SetPoint("BOTTOMLEFT", bi, "BOTTOMRIGHT", 8, 0)
-    hp:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-    hp.text:SetFont(FONT, 10, "OUTLINE")
-    self.hpBar = hp
-
-    -- chrono du boss (30 s) : barre fine qui se vide, rouge sous 10 s
-    local timer = Bar(p, nil, 12, "gold")
-    timer:SetPoint("TOPLEFT", 8, -68)
-    timer:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-    timer.text:SetFont(FONT, 9, "OUTLINE")
-    timer:Hide()
-    timer:SetScript("OnUpdate", function(s)
-        local ends = s.ends
-        if not ends then return end
-        local left = math.max(0, ends - GetTime())
-        local total = s.total or 30
-        local frac = total > 0 and left / total or 0
-        s:SetProgress(frac)
-        if s.marks then
-            -- chrono mythique global : or (+3 possible), orange (+2), rouge (+1 puis hors délai)
-            local m1, m2 = s.marks[1], s.marks[2]
-            local key, tier
-            if m1 and frac >= m1.pos then key, tier = "gold", m1.label
-            elseif m2 and frac >= m2.pos then key, tier = ORANGE, m2.label
-            else key, tier = "red", (left > 0) and "+1" or nil end
-            if s.colorKey ~= key then s:SetColorKey(key) end
-            if left > 0 then
-                s.text:SetText(Clock(left) .. (tier and ("  " .. tier) or ""))
-            else
-                s.text:SetText(L["Hors délai"])
-            end
-        else
-            local key = left < 10 and "red" or "gold"
-            if s.colorKey ~= key then s:SetColorKey(key) end
-            s.text:SetText(L["Chrono : %s"]:format(Secs1(left)))
-        end
-    end)
-    -- repères des seuils mythiques (+3 / +2) sur la barre, créés une fois
-    timer.markTex, timer.markText = {}, {}
-    for i = 1, 2 do
-        local mt = timer:CreateTexture(nil, "OVERLAY", nil, 2)
-        mt:SetColorTexture(1, 1, 1, 0.85)
-        mt:SetWidth(1)
-        mt:Hide()
-        local ml = timer:CreateFontString(nil, "OVERLAY")
-        ml:SetFont(FONT, 7, "OUTLINE")
-        ml:SetTextColor(1, 1, 1)
-        ml:Hide()
-        timer.markTex[i], timer.markText[i] = mt, ml
-    end
-    self.timerBar = timer
-
-    -- affixes mythiques : petites icônes en haut à droite de la carte (info-bulle), créées une fois
-    self.affixIcons = {}
-    for i = 1, 4 do
-        local a = CreateFrame("Frame", nil, p)
-        a:SetSize(12, 12)
-        a:SetPoint("TOPRIGHT", p, "TOPRIGHT", -6 - (i - 1) * 14, -5)
-        a:SetFrameLevel(p:GetFrameLevel() + 6)
-        a.tex = a:CreateTexture(nil, "ARTWORK")
-        a.tex:SetAllPoints()
-        a.tex:SetTexCoord(TC1, TC2, TC1, TC2)
-        a:EnableMouse(true)
-        a:SetScript("OnEnter", function(s)
-            if s.def then Tooltip(s, { s.def.name or L["Affixe"], s.def.desc or "" }) end
-        end)
-        a:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        a:Hide()
-        self.affixIcons[i] = a
-    end
-
-    -- défi du boss après un échec (ou si autoBoss est désactivé)
-    local chGlow = CreateFrame("Frame", nil, p)
-    chGlow:SetFrameLevel(p:GetFrameLevel() + 1)
-    local cgt = chGlow:CreateTexture(nil, "BACKGROUND")
-    cgt:SetAllPoints()
-    Themed(function() cgt:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.45) end)
-    chGlow.ag = Pulse(chGlow, 0.2, 0.8, nil, 0.8)
-    chGlow:Hide()
-    local ch = Button(p, 10, 15, L["Défier le boss"], "accent")
-    ch:GetFontString():SetFont(BFONT, 11, "")
-    ch:SetPoint("TOPLEFT", 8, -66)
-    ch:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-    ch:SetFrameLevel(p:GetFrameLevel() + 3)
-    chGlow:SetPoint("TOPLEFT", ch, "TOPLEFT", -2, 2)
-    chGlow:SetPoint("BOTTOMRIGHT", ch, "BOTTOMRIGHT", 2, -2)
-    ch:SetScript("OnClick", function()
-        if ns.F.ChallengeBoss and ns.F:ChallengeBoss() then
-            UI:RequestRefresh()
-        end
-    end)
-    ch:HookScript("OnEnter", function(s)
-        Tooltip(s, { L["Défier le boss"], { L["Tu as 30 secondes pour le vaincre. En cas d'échec, continue de farmer et réessaie."], 1, 1, 1 } })
-    end)
-    ch:HookScript("OnLeave", function() GameTooltip:Hide() end)
-    ch:Hide()
-
-    -- 0.9 : sous « Défier », pourquoi la garnison ne le bat pas (détail au survol) ; la carte prend sa hauteur de boss
-    local why = CreateFrame("Frame", nil, p)
-    why:SetPoint("TOPLEFT", 8, -83)
-    why:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-    why:SetHeight(13)
-    why:SetFrameLevel(p:GetFrameLevel() + 3)
-    why:EnableMouse(true)
-    why.text = Text(why, 9, ORANGE)
-    why.text:SetPoint("LEFT")
-    why.text:SetPoint("RIGHT")
-    why.text:SetJustifyH("CENTER")
-    why:SetScript("OnEnter", function(s) if s.info then Tooltip(s, UI:BlockLines(s.info)) end end)
-    why:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    why:Hide()
-    self.whyRow = why
-    ch.glow = chGlow
-    self.challengeBtn = ch
-
-    -- incantation (boss uniquement) : icône + barre de cast + bouton Interrompre
-    local castRow = CreateFrame("Frame", nil, p)
-    castRow:SetPoint("TOPLEFT", 8, -83)
-    castRow:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-    castRow:SetHeight(14)
-    castRow:Hide()
-    local castIcon = Icon(castRow, 14)
-    castIcon:SetPoint("LEFT")
-    local castBar = Bar(castRow, nil, 14, ORANGE)
-    castBar:SetPoint("LEFT", castIcon, "RIGHT", 3, 0)
-    castBar:SetPoint("RIGHT", castRow, "RIGHT", -80, 0)
-    castBar.text:SetFont(FONT, 9, "OUTLINE")
-    local intr = Button(castRow, 76, 14, L["Interrompre"], "danger")
-    intr:GetFontString():SetFont(BFONT, 10, "")
-    intr:SetPoint("RIGHT")
-    intr:SetScript("OnClick", function() ns.F:Interrupt() end)
-    castRow:SetScript("OnUpdate", function(row)
-        local cast = row.cast
-        if not cast then return end
-        local now = GetTime()
-        local start, stop = cast.start or now, cast.endTime or now
-        local total = stop - start
-        castBar:SetProgress(total > 0 and (now - start) / total or 1)
-        castBar.text:SetText((cast.name or L["Incantation"]) .. "  " .. Secs1(math.max(0, stop - now)))
-    end)
-    castRow.icon, castRow.bar = castIcon, castBar
-    self.castRow = castRow
-
-    -- ligne d'info juste sous l'icône et la barre de PV (masquée pendant un boss : chrono + cast prennent sa place)
-    self.bossInfo = Text(p, 9, "muted")
-    self.bossInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -68)
-    self.bossInfo:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-    -- messages courts (boss vaincu, incantation…) : remplacent un instant la ligne de zone, en haut de la carte
-    self.bossMsg = Text(p, 11, "gold")
-    self.bossMsg:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -5)
-    self.bossMsg:SetPoint("RIGHT", p, "RIGHT", -8, 0)
-    self.bossMsg:Hide()
-
-    -- point faible des mobs (critique V2) : cible cyan posée AUTOUR du bouton de clic (jamais dessus),
-    -- au-dessus de tout ; position choisie par UI:PlaceWeakSpot (anneau de 45 à 80 px, dans la zone de jeu)
+-- point faible des mobs (critique V2) et textes flottants : par-dessus la scène et la ligne de clic, sans prendre la souris
+function UI:BuildOverlays(f)
+    -- point faible des mobs (critique V2) : cible cyan posée au hasard dans la scène (UI:PlaceWeakSpot)
     -- CORRECTIF « flashbang bleu » : l'ancien trait (Line) entre le bouton et la cible était affiché alors que
     -- la cible était encore cachée et réduite par le zoom d'apparition ; une Line dont une extrémité vise un
     -- cadre sans position valide donne une géométrie dégénérée qui peut couvrir tout l'écran (aplat cyan).
-    -- Le trait est supprimé, et toute la cible vit dans un calque ÉCRÊTÉ aux deux cartes de jeu, avec des
+    -- Le trait est supprimé, et toute la cible vit dans un calque ÉCRÊTÉ à la scène, avec des
     -- tailles fixes (aucune texture ancrée sur un grand parent) et une intensité douce (alpha ≤ 0,6).
     local WEAK_SIZE = 30
     local WEAK_COL = { 0.30, 0.92, 1.00 }
     local layer = CreateFrame("Frame", nil, f)
-    layer:SetPoint("TOPLEFT", cc, "TOPLEFT")
-    layer:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT")
+    layer:SetAllPoints(self.scene)
     layer:SetFrameLevel(f:GetFrameLevel() + 70)
     if layer.SetClipsChildren then pcall(layer.SetClipsChildren, layer, true) end
     layer:SetScript("OnUpdate", function() UI:UpdateWeakDrift() end)   -- dérive (ne fait rien si la cible est cachée)
@@ -2106,7 +2113,7 @@ function UI:BuildPlay(f)
         UI.spotHit, UI.spotCrit = nil, nil
         if value and value > 0 then
             local m = (type(crit) == "number" and crit > 2) and (" ×" .. Mult(crit)) or ""
-            UI:FloatText(L["CRITIQUE%s ! +%s"]:format(m, Num(value)), ORANGE, 18, UI.frame, "TOPLEFT", s.relX or 0, (s.relY or 0) + 10)
+            UI:FloatText(L["CRITIQUE%s ! +%s"]:format(m, Num(value)), ORANGE, 18, UI.scene, "TOPLEFT", s.relX or 0, (s.relY or 0) + 10)
             UI:AvatarAttack(true)
         end
         s:HideSpot()
@@ -2117,37 +2124,19 @@ function UI:BuildPlay(f)
     weak:Hide()
     self.weak = weak
 
-    -- flash à la mort du boss
-    local flash = CreateFrame("Frame", nil, p)
-    flash:SetAllPoints()
-    flash:SetFrameLevel(p:GetFrameLevel() + 20)
-    local ft = flash:CreateTexture(nil, "OVERLAY")
-    ft:SetAllPoints()
-    Themed(function()
-        Gradient(ft, "VERTICAL", { C.gold[1], C.gold[2], C.gold[3], 0.05 }, { C.gold[1], C.gold[2], C.gold[3], 0.45 })
-    end)
-    flash:SetAlpha(0)
-    flash:Hide()
-    local fag = flash:CreateAnimationGroup()
-    local fa = fag:CreateAnimation("Alpha")
-    fa:SetFromAlpha(1)
-    fa:SetToAlpha(0)
-    fa:SetDuration(0.8)
-    fag:SetScript("OnFinished", function() flash:Hide() end)
-    flash.ag = fag
-    self.flash = flash
-
-    -- zone de jeu (les deux cartes) : les textes flottants y restent, écrêtés à ses bords
+    -- zone de jeu (scène + ligne de clic) : les textes flottants y restent, écrêtés à ses bords
     local zone = CreateFrame("Frame", nil, f)
-    zone:SetPoint("TOPLEFT", cc, "TOPLEFT")
-    zone:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT")
-    zone:SetFrameLevel(p:GetFrameLevel() + 25)
+    zone:SetPoint("TOP", self.scene, "TOP")
+    zone:SetPoint("LEFT", f, "LEFT", 1, 0)
+    zone:SetPoint("RIGHT", f, "RIGHT", -1, 0)
+    zone:SetPoint("BOTTOM", self.clickCard, "BOTTOM", 0, -4)
+    zone:SetFrameLevel(f:GetFrameLevel() + 28)
     if zone.SetClipsChildren then pcall(zone.SetClipsChildren, zone, true) end
     self.playZone = zone
     for i = 1, FLOAT_POOL do floats[i] = NewFloat(zone) end
 end
 
--- Mob rare : bouton qui traverse la zone de jeu de gauche à droite en `duration` s, avec rebond et halo
+-- Mob rare : bouton qui traverse la scène de gauche à droite en `duration` s, avec rebond et halo
 function UI:BuildRare(f)
     local r = CreateFrame("Button", nil, f)
     r:SetSize(36, 36)
@@ -2183,8 +2172,7 @@ function UI:BuildRare(f)
         if s.inst then Tooltip(s, { s.label or L["Rare"], L["Attrape-le avant qu'il ne s'enfuie !"] }) end
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- trajet : bande au milieu de la zone de jeu
-    -- (calculée à chaque image : suit la largeur de la fenêtre et la hauteur de la zone de jeu)
+    -- trajet : bande au milieu de la scène, calculée à chaque image (suit la taille de la fenêtre)
     r:SetScript("OnUpdate", function(s)
         local inst = s.inst
         if not inst then s:Hide() return end
@@ -2193,8 +2181,8 @@ function UI:BuildRare(f)
         local span = (inst.expires or now) - spawned
         local prog = span > 0 and (now - spawned) / span or 1
         if prog >= 1 then UI:HideRare() return end
-        local x0, x1 = M + 20, (f:GetWidth() or W) - M - 20
-        local yBase = -(M + HEADER_H + GAP + PILL_H + GAP + SPELL_H + GAP + (UI.playH or PLAY_MOB) / 2)
+        local x0, x1 = 28, (f:GetWidth() or W) - 28
+        local yBase = -(GEO[STYLE].head + (UI.sceneH or SCENE_MAX) / 2)
         local x = x0 + (x1 - x0) * prog
         local y = yBase + math.abs(math.sin(prog * math.pi * 7)) * 8
         s.lastX, s.lastY = x, y
@@ -2232,25 +2220,22 @@ local function NextNGLine()
     return L["Le prochain cycle sera en NG+%d : PV des ennemis ×%s."]:format(p.nextNG, Num(p.nextHpMult or 1))
 end
 
--- textes en français ici (chargement du fichier) ; traduits juste avant StaticPopup_Show (BuildFooter)
-StaticPopupDialogs["FLYANDFORGE_PRESTIGE"] = {
-    text = "Implorer la Faveur des Titans ?\n\nTu gagneras %s Éclat(s) des Titans.\n%s\nTon or, tes bâtiments, tes améliorations et ta progression de zone repartiront de zéro.",
-    button1 = "Implorer",
-    button2 = "Annuler",
-    OnAccept = function() ns.F:Prestige() end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    preferredIndex = 3,
-}
-
 function UI:BuildFooter(f)
-    local foot = Card(f)
-    foot:SetPoint("BOTTOMLEFT", M, M)
-    foot:SetPoint("BOTTOMRIGHT", -M, M)
-    foot:SetHeight(FOOT_H)
+    local wow = IsWow()
+    local g = GEO[STYLE]
+    local foot = CreateFrame("Frame", nil, f)
+    foot:SetPoint("BOTTOMLEFT", 1, 1)
+    foot:SetPoint("BOTTOMRIGHT", -1, 1)
+    foot:SetHeight(g.foot - 1)
+    foot:SetFrameLevel(f:GetFrameLevel() + 2)
+    self.footer = foot
+    if not wow then
+        local bg = foot:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        Themed(function() local c = Lighten(C.header, 0.03); bg:SetColorTexture(c[1], c[2], c[3], 1) end)
+    end
 
-    -- lueur derrière le bouton quand des éclats sont disponibles
+    -- lueur derrière le bouton quand la garnison est au plafond (la Faveur est alors la seule suite)
     local glow = CreateFrame("Frame", nil, foot)
     glow:SetFrameLevel(foot:GetFrameLevel() + 1)
     local gt = glow:CreateTexture(nil, "BACKGROUND")
@@ -2260,8 +2245,8 @@ function UI:BuildFooter(f)
     glow.ag = Pulse(glow, 0.2, 0.75, nil, 1.0)
     self.prestigeGlow = glow
 
-    local b = Button(foot, 178, FOOT_H - 10, L["Faveur des Titans"])
-    b:SetPoint("LEFT", 5, 0)
+    local b = Button(foot, 150, wow and 24 or 32, L["Faveur des Titans"])
+    b:SetPoint("LEFT", g.pad - 1, wow and 3 or 0)
     b:SetFrameLevel(foot:GetFrameLevel() + 3)
     glow:SetPoint("TOPLEFT", b, "TOPLEFT", -2, 2)
     glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, -2)
@@ -2282,10 +2267,8 @@ function UI:BuildFooter(f)
             ns.F:Print(L["Les Titans t'ignorent encore : gagne au moins %s po depuis ta dernière Faveur."]:format(Num(minGold)))
             return
         end
-        local dlg = StaticPopupDialogs["FLYANDFORGE_PRESTIGE"]
-        dlg.text = L["Implorer la Faveur des Titans ?\n\nTu gagneras %s Éclat(s) des Titans.\n%s\nTon or, tes bâtiments, tes améliorations et ta progression de zone repartiront de zéro."]
-        dlg.button1, dlg.button2 = L["Implorer"], L["Annuler"]
-        StaticPopup_Show("FLYANDFORGE_PRESTIGE", Num(gain), NextNGLine())
+        UI:Confirm(L["Implorer la Faveur des Titans ?\n\nTu gagneras %s Éclat(s) des Titans.\n%s\nTon or, tes bâtiments, tes améliorations et ta progression de zone repartiront de zéro."]:format(
+            Num(gain), NextNGLine()), L["Implorer"], function() ns.F:Prestige() end)
     end)
     b:HookScript("OnEnter", function(s)
         local db = DB()
@@ -2308,127 +2291,149 @@ function UI:BuildFooter(f)
     b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     self.prestigeBtn = b
 
-    self.shardText = Text(foot, 11, "text")
-    self.shardText:SetPoint("TOPRIGHT", -20, -4)   -- laisse la place à la poignée de redimensionnement
+    -- éclats : total et bonus ; ce qui reste à dépenser et le nombre de Faveurs en infobulle
+    self.shardText = Text(foot, 11, "muted")
+    self.shardText:SetPoint("RIGHT", -(wow and 22 or 24), wow and 3 or 0)   -- place de la poignée de redimensionnement
     self.shardText:SetJustifyH("RIGHT")
-    self.prestigeText = Text(foot, 9, "muted")
-    self.prestigeText:SetPoint("TOPRIGHT", self.shardText, "BOTTOMRIGHT", 0, -2)
-    self.prestigeText:SetJustifyH("RIGHT")
+    local tip = CreateFrame("Frame", nil, foot)
+    tip:SetPoint("TOPLEFT", self.shardText, "TOPLEFT", -4, 5)
+    tip:SetPoint("BOTTOMRIGHT", self.shardText, "BOTTOMRIGHT", 2, -5)
+    tip:EnableMouse(true)
+    tip:SetScript("OnEnter", function(s) if s.lines then Tooltip(s, s.lines) end end)
+    tip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.shardTip = tip
 end
 
--- bouton prestige : accent plein et lueur quand des éclats sont disponibles, discret sinon
+-- bouton prestige : doré quand des éclats sont disponibles, discret sinon ; lueur seulement garnison au plafond
 function UI:SetPrestigeState(gain)
     local b = self.prestigeBtn
     local available = gain > 0
     if available == self.prestigeAvailable and gain == self.prestigeGain and not self.prestigeDirty then return end
     self.prestigeAvailable, self.prestigeGain, self.prestigeDirty = available, gain, false
+    b:SetText(L["Faveur des Titans"] .. (available and (" +" .. Num(gain)) or ""))
+    b:SetStyle(self.buildingsMaxed and "accent" or "normal")
     local fs = b:GetFontString()
-    if available or self.buildingsMaxed then
-        -- éclats disponibles, ou garnison au plafond (V7 §4 bis) : bouton mis en avant, lueur
-        b:SetStyle("accent")
-        fs:SetFont(BFONT, IsWow() and 12 or 13, "")
-        b:SetText(L["Faveur des Titans"] .. (available and ("  " .. hex(C.gold) .. "+" .. Num(gain) .. "|r") or ""))
+    if not available and not self.buildingsMaxed then fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end
+    b:SetWidth(math.max(110, TextW(fs) + 28))
+    if self.buildingsMaxed then
         self.prestigeGlow:Show()
         self.prestigeGlow.ag:Play()
     else
-        b:SetStyle("normal")
-        b:SetBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.35)
-        fs:SetFont(BFONT, IsWow() and 11 or 12, "")
-        fs:SetTextColor(unpack(C.muted))
-        b:SetText(L["Faveur des Titans"])
         self.prestigeGlow.ag:Stop()
         self.prestigeGlow:Hide()
     end
 end
 
 ---------------------------------------------------------------------------
--- Onglet « Garnison » (géré ici) : bâtiments dans un Kit.Scroll, 3 lignes visibles
+-- Onglet « Garnison » (géré ici) : bascule Garnison / Personnage, une liste à la fois
 ---------------------------------------------------------------------------
-local function RowHover(r, on)
-    local c = on and C.rowHover or C.row
-    r.bg:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
-    r.accentBar:SetShown(on)
-end
-
--- V7 §4 quater : deux colonnes « Garnison » (bâtiments, or passif) | « Personnage » (clic, ressource, sorts…),
--- chacune avec sa carte et son défilement ; sous-onglets en haut quand le contenu fait moins de ~420 px de large.
-local GARRISON_SPLIT_W = 420
-local SUBTAB_H = 18
-
--- ligne de liste (bâtiment ou amélioration Personnage) : icône, nom, sous-titre, barre de palier, coût, compteur
+-- ligne de liste (bâtiment ou amélioration Personnage) : icône, nom, sous-titre, coût, compteur, trait de progression.
+-- :SetBest(oui) = achat conseillé
 local function NewListRow(content, i)
+    local wow = IsWow()
     local r = CreateFrame("Button", nil, content)
-    r:SetHeight(ROW_H - 3)
+    r:SetHeight(ROW_H)
     r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * ROW_H)
     r:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -(i - 1) * ROW_H)
-    r.bg = r:CreateTexture(nil, "BACKGROUND")
-    r.bg:SetAllPoints()
-    Border(r, C.edge)
-    r.accentBar = r:CreateTexture(nil, "ARTWORK")
-    r.accentBar:SetPoint("TOPLEFT"); r.accentBar:SetPoint("BOTTOMLEFT"); r.accentBar:SetWidth(3)
-    r.accentBar:Hide()
+    if wow then
+        Theme.Stripes(r)
+        r:SetStripe(i)
+    else
+        local sep = r:CreateTexture(nil, "BORDER")
+        sep:SetPoint("BOTTOMLEFT")
+        sep:SetPoint("BOTTOMRIGHT")
+        sep:SetHeight(1)
+        Themed(function() sep:SetColorTexture(C.border[1], C.border[2], C.border[3], 0.45) end)
+    end
+    local best = r:CreateTexture(nil, "BACKGROUND", nil, 2)      -- fond doré de l'achat conseillé
+    best:SetAllPoints()
+    best:Hide()
+    local bar = r:CreateTexture(nil, "ARTWORK")
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("BOTTOMLEFT")
+    bar:SetWidth(3)
+    bar:Hide()
+    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.05)
     Themed(function()
-        RowHover(r, r:IsShown() and r:IsMouseOver())
-        r:SetBorderColor(C.edge[1], C.edge[2], C.edge[3], C.edge[4] or 1)
-        r.accentBar:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+        local g = C.gold
+        Gradient(best, "HORIZONTAL", { g[1], g[2], g[3], wow and 0.34 or 0.20 }, { g[1], g[2], g[3], 0.05 })
+        bar:SetColorTexture(g[1], g[2], g[3], 1)
     end)
-    r.icon = Icon(r, 24)
-    r.icon:SetPoint("LEFT", 5, 0)
-    r.count = Text(r, 15)
-    r.count:SetPoint("RIGHT", -8, 0)
-    r.count:SetWidth(34)
+    function r:SetBest(on)
+        self.best = on and true or false
+        best:SetShown(self.best)
+        bar:SetShown(self.best and not wow)
+    end
+    r.icon = Icon(r, 34)
+    r.icon:SetPoint("LEFT", 8, 0)
+    r.count = Text(r, 18)
+    r.count:SetPoint("RIGHT", -10, 0)
+    r.count:SetWidth(42)
     r.count:SetJustifyH("RIGHT")
     r.cost = Text(r, 11, "gold")
     r.cost:SetJustifyH("RIGHT")
-    r.tierBar = Bar(r, 92, 10, "accent")
-    r.tierBar.text:SetFont(FONT, 8, "OUTLINE")
-    r.name = Text(r, 12)
-    r.sub = Text(r, 9, "muted")
-    r:SetScript("OnLeave", function(s) RowHover(s, false); GameTooltip:Hide() end)
-    r:SetScript("OnHide", function(s) RowHover(s, false) end)
+    r.cost:SetPoint("RIGHT", r.count, "LEFT", -6, 0)
+    r.cost:SetWidth(78)
+    r.name = Text(r, 13)
+    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 0)
+    r.name:SetPoint("RIGHT", r.cost, "LEFT", -4, 0)
+    r.sub = Text(r, 11, "muted")
+    r.sub:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
+    r.sub:SetPoint("RIGHT", r.cost, "LEFT", -4, 0)
+    local line = CreateFrame("Frame", nil, r)
+    line:SetPoint("BOTTOMLEFT", 50, 3)
+    line:SetPoint("BOTTOMRIGHT", -10, 3)
+    r.tierBar = Track(line, 2)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return r
 end
 
--- disposition d'une ligne : large (barre de palier à droite) ou compacte (colonne étroite : pas de barre)
-local function ApplyRowLayout(r, compact)
-    if r.compact == compact then return end
-    r.compact = compact
-    r.cost:ClearAllPoints()
-    r.tierBar:ClearAllPoints()
-    r.name:ClearAllPoints()
-    r.sub:ClearAllPoints()
-    if compact then
-        r.tierBar:Hide()
-        r.cost:SetPoint("RIGHT", r.count, "LEFT", -4, 0)
-        r.cost:SetWidth(70)
-        r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 6, 1)
-        r.name:SetPoint("RIGHT", r.cost, "LEFT", -4, 0)
-        r.sub:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 6, -1)
-        r.sub:SetPoint("RIGHT", r.cost, "LEFT", -4, 0)
-    else
-        r.tierBar:Show()
-        r.cost:SetPoint("BOTTOMRIGHT", r.count, "LEFT", -6, 1)
-        r.cost:SetWidth(92)
-        r.tierBar:SetPoint("TOPRIGHT", r.count, "LEFT", -6, -2)
-        r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 7, 1)
-        r.name:SetPoint("RIGHT", r.tierBar, "LEFT", -6, 0)
-        r.sub:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 7, -1)
-        r.sub:SetPoint("RIGHT", r.tierBar, "LEFT", -6, 0)
+-- texte d'une bascule : choisi = traits dorés (au-dessus et au-dessous en « wow », au-dessous en « moderne »)
+local function NewToggle(parent, label)
+    local wow = IsWow()
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(TOGGLE_H - 4)
+    local fs = Text(b, 13, "muted")
+    if wow then fs:SetFont(FRIZ, 11, "") end
+    fs:SetPoint("CENTER")
+    fs:SetText(label)
+    b:SetWidth(math.ceil(TextW(fs)) + 26)
+    b.label = fs
+    local lines = {}
+    for i = 1, wow and 2 or 1 do
+        local t = b:CreateTexture(nil, "ARTWORK")
+        t:SetHeight(wow and 1 or 2)
+        t:SetPoint(i == 1 and "BOTTOMLEFT" or "TOPLEFT")
+        t:SetPoint(i == 1 and "BOTTOMRIGHT" or "TOPRIGHT")
+        lines[i] = t
     end
+    b.dot = b:CreateTexture(nil, "OVERLAY")
+    b.dot:SetSize(5, 5)
+    b.dot:SetPoint("LEFT", fs, "RIGHT", 4, 4)
+    b.dot:Hide()
+    function b:SetOn(on)
+        self.on = on
+        for _, t in ipairs(lines) do t:SetShown(on and true or false) end
+        local c = on and C.text or C.muted
+        fs:SetTextColor(c[1], c[2], c[3])
+    end
+    Themed(function()
+        for _, t in ipairs(lines) do t:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1) end
+        b.dot:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+        b:SetOn(b.on)
+    end)
+    b:SetScript("OnEnter", function() fs:SetTextColor(C.text[1], C.text[2], C.text[3]) end)
+    b:SetScript("OnLeave", function(s) s:SetOn(s.on) end)
+    return b
 end
 
--- colonne : titre de section + carte + défilement
-local function NewColumn(container, title)
+local function NewColumn(container)
     local col = CreateFrame("Frame", nil, container)
-    col.title = Section(col, title)
-    col.title:SetPoint("TOPLEFT", 4, -1)
-    col.card = Card(col)
-    col.card:SetPoint("TOPLEFT", 0, -13)
-    col.card:SetPoint("BOTTOMRIGHT", 0, 0)
-    col.scroll, col.content = Scroll(col.card)
-    col.scroll:ClearAllPoints()
-    col.scroll:SetPoint("TOPLEFT", 3, -3)
-    col.scroll:SetPoint("BOTTOMRIGHT", -3, 3)
+    col:SetPoint("TOPLEFT", 0, -TOGGLE_H)
+    col:SetPoint("BOTTOMRIGHT")
+    col.scroll, col.content = Scroll(col, ROW_H)
     col.rows = {}
     return col
 end
@@ -2437,30 +2442,37 @@ function UI:BuildGarrison(container)
     self.garrisonContainer = container
     self.garrisonSub = self.garrisonSub or "garrison"
 
-    -- sous-onglets (mode étroit)
     local sub = CreateFrame("Frame", nil, container)
     sub:SetPoint("TOPLEFT")
     sub:SetPoint("TOPRIGHT")
-    sub:SetHeight(SUBTAB_H)
+    sub:SetHeight(TOGGLE_H)
     sub.buttons = {}
     for i, st in ipairs({ { "garrison", "Garnison" }, { "personal", "Personnage" } }) do
-        local b = Button(sub, 96, SUBTAB_H, L[st[2]])
-        b:GetFontString():SetFont(BFONT, 10, "")
-        b:SetPoint("LEFT", sub, "LEFT", (i - 1) * 100, 0)
+        local b = NewToggle(sub, L[st[2]])
         b:SetScript("OnClick", function()
             UI.garrisonSub = st[1]
-            UI.garrisonLayoutW = nil
             UI:LayoutGarrison()
             UI:RefreshGarrison()
         end)
         b.id = st[1]
         sub.buttons[i] = b
     end
-    sub:Hide()
+    if IsWow() then                                  -- centrées dans le panneau ; à gauche en « moderne »
+        sub.buttons[1]:SetPoint("TOPRIGHT", sub, "TOP", -2, 0)
+        sub.buttons[2]:SetPoint("TOPLEFT", sub, "TOP", 2, 0)
+    else
+        sub.buttons[1]:SetPoint("BOTTOMLEFT", 6, 0)
+        sub.buttons[2]:SetPoint("LEFT", sub.buttons[1], "RIGHT", 4, 0)
+        local rule = sub:CreateTexture(nil, "BORDER")
+        rule:SetPoint("BOTTOMLEFT")
+        rule:SetPoint("BOTTOMRIGHT")
+        rule:SetHeight(1)
+        Themed(function() rule:SetColorTexture(C.border[1], C.border[2], C.border[3], 0.8) end)
+    end
     self.garrisonSubBar = sub
 
-    -- colonne gauche : bâtiments
-    local left = NewColumn(container, L["Garnison  ·  or passif"])
+    -- bâtiments
+    local left = NewColumn(container)
     self.garrisonLeft = left
     local nb = #ns.Data.BUILDINGS
     left.content:SetHeight(math.max(1, nb * ROW_H))
@@ -2471,22 +2483,23 @@ function UI:BuildGarrison(container)
         r:RegisterForClicks("LeftButtonUp")
         r:SetScript("OnClick", function(s)
             if not s.id or s.atCap then return end   -- au plafond : pas d'achat
-            local n = IsShiftKeyDown() and 10 or 1
+            -- ligne conseillée : le lot annoncé (« Acheter 47 »), au prix affiché
+            local n = (IsShiftKeyDown() and 10) or (IsControlKeyDown() and 1) or s.adviceN or 1
             if ns.F:Buy(s.id, n) then
                 UI:Refresh()
                 if GameTooltip:IsOwned(s) then UI:RowTooltip(s) end
             end
         end)
-        r:SetScript("OnEnter", function(s) RowHover(s, true); UI:RowTooltip(s) end)
+        r:SetScript("OnEnter", function(s) UI:RowTooltip(s) end)
         left.rows[i] = r
     end
 
-    -- colonne droite : améliorations Personnage (Data.PERSONAL, achat via F:BuyPersonal)
-    local right = NewColumn(container, L["Personnage  ·  clic, ressource, sorts"])
+    -- améliorations Personnage (Data.PERSONAL, achat via F:BuyPersonal)
+    local right = NewColumn(container)
     self.garrisonRight = right
     local pers = (ns.Data and ns.Data.PERSONAL) or {}
     right.content:SetHeight(math.max(1, #pers * ROW_H))
-    right.empty = Text(right.card, 10, "muted")
+    right.empty = Text(right, 11, "muted")
     right.empty:SetPoint("CENTER")
     right.empty:SetJustifyH("CENTER")
     right.empty:SetText(L["Améliorations du personnage bientôt disponibles."])
@@ -2504,57 +2517,76 @@ function UI:BuildGarrison(container)
                 if GameTooltip:IsOwned(s) then UI:PersonalTooltip(s) end
             end
         end)
-        r:SetScript("OnEnter", function(s) RowHover(s, true); UI:PersonalTooltip(s) end)
+        r:SetScript("OnEnter", function(s) UI:PersonalTooltip(s) end)
         right.rows[i] = r
     end
-
-    self.garrisonLayoutW = nil
     self:LayoutGarrison()
 end
 
--- met en page selon la largeur du conteneur : 2 colonnes côte à côte, ou sous-onglets (suit le resize)
 function UI:LayoutGarrison()
-    local c = self.garrisonContainer
-    if not c or not self.garrisonLeft then return end
-    local w, h = c:GetWidth() or TAB_W, c:GetHeight() or TAB_H
-    local key = math.floor(w) .. "x" .. math.floor(h) .. ":" .. tostring(self.garrisonSub)
-    if self.garrisonLayoutW == key then return end
-    self.garrisonLayoutW = key
     local left, right, sub = self.garrisonLeft, self.garrisonRight, self.garrisonSubBar
-    left:ClearAllPoints()
-    right:ClearAllPoints()
-    local colW
-    if w >= GARRISON_SPLIT_W then
-        sub:Hide()
-        colW = math.floor((w - 6) / 2)
-        left:SetPoint("TOPLEFT", c, "TOPLEFT", 0, 0)
-        left:SetSize(colW, h)
-        right:SetPoint("TOPRIGHT", c, "TOPRIGHT", 0, 0)
-        right:SetSize(colW, h)
-        left:Show()
-        right:Show()
-    else
-        sub:Show()
-        colW = w
-        for _, b in ipairs(sub.buttons) do b:SetStyle(b.id == self.garrisonSub and "accent" or "normal") end
-        local shown = (self.garrisonSub == "personal") and right or left
-        local hidden = (shown == left) and right or left
-        shown:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -(SUBTAB_H + 3))
-        shown:SetSize(w, h - SUBTAB_H - 3)
-        shown:Show()
-        hidden:Hide()
-    end
-    -- largeur du contenu défilant et disposition des lignes
-    local inner = colW - 12
-    local compact = inner < 300
-    left.content:SetWidth(inner)
-    right.content:SetWidth(inner)
-    for _, r in ipairs(left.rows) do ApplyRowLayout(r, compact) end
-    for _, r in ipairs(right.rows) do ApplyRowLayout(r, compact) end
-    self.garrisonCompact = compact
+    if not left or not right then return end
+    local pers = self.garrisonSub == "personal"
+    left:SetShown(not pers)
+    right:SetShown(pers)
+    for _, b in ipairs(sub.buttons) do b:SetOn(b.id == self.garrisonSub) end
 end
 
--- production d'une ligne : par unité et totale (affichage)
+-- Achat conseillé (Econ.BestSpend, ~0,5 ms) : gardé 1,5 s, refait tout de suite après un achat (adviceAt = nil)
+local ADVICE_EVERY = 1.5
+function UI:GetAdvice()
+    local db = DB()
+    if not db or not ns.Econ.BestSpend then return nil end
+    local now = GetTime()
+    if not self.adviceAt or now - self.adviceAt >= ADVICE_EVERY or now < self.adviceAt then
+        self.adviceAt = now
+        local sp = ns.Econ.BestSpend(db, Eff(), "gps")
+        self.advice = sp and sp.mult >= 1.01 and sp or nil
+    end
+    return self.advice
+end
+
+-- « Acheter 47 : production ×2,24 »
+local function AdviceText(sp)
+    if sp.mult == math.huge then return L["Acheter %d : première production"]:format(sp.n) end
+    return L["Acheter %d : production ×%s"]:format(sp.n, UI:GainText(sp.mult))
+end
+
+-- point doré sur l'onglet (ou la bascule) où se trouve l'achat conseillé, quand on regarde ailleurs
+function UI:MarkAdvice()
+    local sp = self:GetAdvice()
+    local tab = sp and (sp.kind == "upgrades" and "shop" or "garrison") or nil
+    for _, t in ipairs(tabOrder) do
+        if t.button then t.button.dot:SetShown(t.id == tab and t.id ~= self.currentTab) end
+    end
+    if self.garrisonSubBar then
+        self.garrisonSubBar.buttons[1].dot:SetShown(sp ~= nil and sp.kind == "building" and self.garrisonSub ~= "garrison")
+    end
+end
+
+-- Ordre des bâtiments : l'achat conseillé, le prochain à découvrir, ceux qu'on possède du plus avancé au plus simple, le reste.
+-- Il ne change pas tant que la souris est sur la liste : la ligne visée ne se dérobe pas sous le clic.
+function UI:BuildingOrder(db)
+    local col = self.garrisonLeft
+    if self.garrisonOrder and col and col:IsMouseOver() then return self.garrisonOrder end
+    local top, order, n = 0, {}, #ns.Data.BUILDINGS
+    for i, def in ipairs(ns.Data.BUILDINGS) do
+        if (db.buildings[def.id] or 0) > 0 then top = i end
+    end
+    local sp = self:GetAdvice()
+    local best = sp and sp.kind == "building" and sp.id
+    for i = math.min(n, top + 1), 1, -1 do order[#order + 1] = i end
+    for i = top + 2, n do order[#order + 1] = i end
+    for k, i in ipairs(order) do
+        if ns.Data.BUILDINGS[i].id == best then
+            table.insert(order, 1, table.remove(order, k))
+            break
+        end
+    end
+    self.garrisonOrder = order
+    return order
+end
+
 local function RowGPS(db, def, owned, eff, gm, perm)
     local Econ = ns.Econ
     if owned > 0 and Econ.BuildingGPS then
@@ -2613,74 +2645,61 @@ end
 function UI:RefreshGarrison()
     local db, Econ, Data = DB(), ns.Econ, ns.Data
     if not db or not self.rows then return end
-    self:LayoutGarrison()                            -- 2 colonnes / sous-onglets (ne refait rien si la taille n'a pas changé)
     local eff = Eff()
+    self:MarkAdvice()
+    if self.garrisonSub == "personal" then return self:RefreshPersonal(db, eff) end
     local gm = Mults()
     local perm = Econ.PermanentMult(db, eff)
     local tiers = Data.TIERS or {}
     local cap = BuildingCap(db, eff)
+    local sp = self:GetAdvice()
+    local order = self:BuildingOrder(db)
     for i, r in ipairs(self.rows) do
-        local def = Data.BUILDINGS[i]
-        if def then
-            local owned = db.buildings[def.id] or 0
-            local atCap = cap ~= nil and owned >= cap
-            r.atCap = atCap
-            local ok = atCap or Econ.CanAfford(db, def.id, 1)
-            local lname, licon = Label("building", def)
-            local tIdx, _, tName, nextAt = TierInfo(def, owned)
-            r.id = def.id
-            r.icon.tex:SetTexture(licon)
-            r.icon.tex:SetDesaturated(not ok)
-            if tIdx > 0 then
-                r.icon:SetBorderColor(C.class[1], C.class[2], C.class[3], 0.8)
-            else
-                r.icon:SetBorderColor(1, 1, 1, 0.12)
-            end
-            r.name:SetText((tIdx > 0 and tName) or lname)
-            local unit, total = RowGPS(db, def, owned, eff, gm, perm)
-            local sub
-            if r.compact then
-                -- colonne étroite : pas de barre de palier -> la progression passe dans le sous-titre
-                sub = L["%s po/s"]:format(Num(owned > 0 and total or unit)) .. (nextAt and ("  ·  " .. owned .. "/" .. nextAt) or "")
-            else
-                sub = L["%s po/s chacun"]:format(Num(unit))
-                if owned > 0 then sub = sub .. L["  ·  total %s"]:format(Num(total)) end
-            end
-            r.sub:SetText(sub)
-            -- progression vers le palier suivant (« 23/25 »)
-            local prev = (tIdx > 0 and tiers[tIdx] and tiers[tIdx].count) or 0
-            if nextAt then
-                local span = nextAt - prev
-                r.tierBar:SetProgress(span > 0 and (owned - prev) / span or 0)
-                r.tierBar.text:SetText(owned .. "/" .. nextAt)
-            else
-                r.tierBar:SetProgress(1)
-                r.tierBar.text:SetText(L["MAX"])
-            end
-            if atCap then
-                -- au plafond : « MAX » doré, sans coût ni achat
-                r.cost:SetText(L["MAX"])
-                r.cost:SetTextColor(unpack(C.gold))
-            else
-                r.cost:SetText(Num(Econ.BuildingCost(def.id, owned)) .. " " .. COIN)
-                r.cost:SetTextColor(unpack(ok and C.gold or C.red))
-            end
-            r.count:SetText(tostring(owned))
-            r.count:SetTextColor(unpack(owned > 0 and C.text or C.muted))
-            r.name:SetTextColor(unpack(ok and C.text or C.muted))
-            r:SetAlpha(ok and 1 or 0.6)
-            r:Show()
+        local def = Data.BUILDINGS[order[i]]
+        local owned = db.buildings[def.id] or 0
+        local atCap = cap ~= nil and owned >= cap
+        r.atCap = atCap
+        local ok = atCap or Econ.CanAfford(db, def.id, 1)
+        local lname, licon = Label("building", def)
+        local tIdx, _, tName, nextAt = TierInfo(def, owned)
+        r.id = def.id
+        r.icon.tex:SetTexture(licon)
+        r.icon.tex:SetDesaturated(not ok)
+        if tIdx > 0 then
+            r.icon:SetBorderColor(C.class[1], C.class[2], C.class[3], 0.8)
         else
-            r.id = nil
-            r:Hide()
+            r.icon:SetBorderColor(1, 1, 1, 0.12)
         end
+        r.name:SetText((tIdx > 0 and tName) or lname)
+        local best = sp ~= nil and sp.kind == "building" and sp.id == def.id
+        r:SetBest(best)
+        r.adviceN = best and sp.n or nil
+        if best then
+            r.sub:SetText(AdviceText(sp))
+        else
+            local text = L["%s po/s chacun"]:format(Num((RowGPS(db, def, owned, eff, gm, perm))))
+            if nextAt then text = text .. L[", palier à %d"]:format(nextAt) end
+            r.sub:SetText(text)
+        end
+        r.sub:SetTextColor(unpack(best and C.gold or C.muted))
+        -- progression vers le palier suivant
+        local prev = (tIdx > 0 and tiers[tIdx] and tiers[tIdx].count) or 0
+        local span = nextAt and nextAt - prev or 0
+        r.tierBar:SetProgress(not nextAt and 1 or (span > 0 and (owned - prev) / span or 0))
+        if atCap then
+            -- au plafond : « Max » doré, sans coût ni achat
+            r.cost:SetText(L["Max"])
+            r.cost:SetTextColor(unpack(C.gold))
+        else
+            r.cost:SetText(Num(best and sp.cost or Econ.BuildingCost(def.id, owned)) .. " " .. COIN)
+            r.cost:SetTextColor(unpack(ok and C.gold or C.red))
+        end
+        r.count:SetText(tostring(owned))
+        r.count:SetTextColor(unpack(owned > 0 and C.text or C.muted))
+        r.name:SetTextColor(unpack(ok and C.text or C.muted))
     end
-    self:RefreshPersonal(db, eff)
 end
 
----------------------------------------------------------------------------
--- Colonne « Personnage » (V7 §4 quater) : Data.PERSONAL, achat via F:BuyPersonal / Econ.PersonalCost
----------------------------------------------------------------------------
 local function PersonalLevel(db, id)
     return (db and db.personal and db.personal[id]) or 0
 end
@@ -2754,15 +2773,10 @@ function UI:RefreshPersonal(db, eff)
             r.name:SetText(def.name or def.id)
             r.name:SetTextColor(unpack(ok and C.text or C.muted))
             r.sub:SetText(EffectBrief(def.effect, lv) or (lv == 0 and (def.desc or "") or ""))
-            if def.maxLevel then
-                r.tierBar:SetProgress(lv / def.maxLevel)
-                r.tierBar.text:SetText(lv .. "/" .. def.maxLevel)
-            else
-                r.tierBar:SetProgress(0)
-                r.tierBar.text:SetText(L["niv. %d"]:format(lv))
-            end
+            r.sub:SetTextColor(unpack(C.muted))
+            r.tierBar:SetProgress(def.maxLevel and lv / def.maxLevel or 0)
             if atMax then
-                r.cost:SetText(L["MAX"])
+                r.cost:SetText(L["Max"])
                 r.cost:SetTextColor(unpack(C.gold))
             elseif not canBuy then
                 r.cost:SetText(L["bientôt"])
@@ -2773,7 +2787,6 @@ function UI:RefreshPersonal(db, eff)
             end
             r.count:SetText(tostring(lv))
             r.count:SetTextColor(unpack(lv > 0 and C.text or C.muted))
-            r:SetAlpha(ok and 1 or 0.6)
             r:Show()
         else
             r.pid = nil
@@ -2861,7 +2874,11 @@ function UI:RowTooltip(r)
     local n10 = cap and math.min(10, cap - owned) or 10
     GameTooltip:AddDoubleLine(n10 < 10 and L["Coût ×%d (plafond)"]:format(n10) or L["Coût ×10"], L["%s po"]:format(Num(c10)),
         0.7, 0.7, 0.7, col(Econ.CanAfford(db, r.id, 10)))
-    GameTooltip:AddLine(L["Clic : acheter 1 · Maj+clic : acheter 10 · molette : défiler"], 0.56, 0.58, 0.66)
+    if r.adviceN and r.adviceN > 1 then
+        GameTooltip:AddLine(L["Achat conseillé. Clic : acheter %d · Maj+clic : 10 · Ctrl+clic : 1"]:format(r.adviceN), C.gold[1], C.gold[2], C.gold[3], true)
+    else
+        GameTooltip:AddLine(L["Clic : acheter 1 · Maj+clic : acheter 10 · molette : défiler"], 0.56, 0.58, 0.66)
+    end
     GameTooltip:Show()
 end
 
@@ -2947,7 +2964,7 @@ end
 
 function UI:BuildSoundPanel(f)
     local S = ns.Sound
-    local p = Card(f)
+    local p = Popup(f)
     p:SetSize(232, 352)                              -- V8 : + sélecteur de langue ; 0.9 : + signal minimap
     p:SetFrameLevel(f:GetFrameLevel() + 80)
     p:SetPoint("TOPRIGHT", self.speaker, "BOTTOMRIGHT", 4, -6)
@@ -3091,20 +3108,7 @@ function UI:BuildSoundPanel(f)
     lrl:SetPoint("TOPLEFT", 10, -323)
     lrl:SetScript("OnClick", function()
         if InCombatLockdown and InCombatLockdown() then return end
-        if not (StaticPopupDialogs and StaticPopup_Show) then
-            if ReloadUI then ReloadUI() end
-            return
-        end
-        if not StaticPopupDialogs.FLYANDFORGE_RELOAD_LANG then
-            StaticPopupDialogs.FLYANDFORGE_RELOAD_LANG = {
-                OnAccept = function() if ReloadUI then ReloadUI() end end,
-                timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-            }
-        end
-        local dlg = StaticPopupDialogs.FLYANDFORGE_RELOAD_LANG   -- textes posés juste avant StaticPopup_Show
-        dlg.text = L["Recharger l'interface pour changer de langue ?"]
-        dlg.button1, dlg.button2 = L["Recharger"], L["Annuler"]
-        StaticPopup_Show("FLYANDFORGE_RELOAD_LANG")
+        UI:Confirm(L["Recharger l'interface pour changer de langue ?"], L["Recharger"], function() if ReloadUI then ReloadUI() end end)
     end)
     lrl:HookScript("OnEnter", function(s) Tooltip(s, { L["Recharger l'interface"], L["La nouvelle langue s'applique après /reload."] }) end)
     lrl:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -3197,77 +3201,90 @@ end
 ---------------------------------------------------------------------------
 -- Création de la fenêtre
 ---------------------------------------------------------------------------
+-- hauteur de tout ce qui n'est ni la scène ni la zone des onglets ; band : scène réduite, le bouton de défi y est logé
+local function FixedHeight(g, band)
+    return g.head + g.g1 + BAR_H + (band and 0 or g.g2 + g.btn) + g.g3 + CLICK_H + g.g4 + g.foot
+end
+
+-- hauteurs minimum (3 lignes de liste, petite scène) et par défaut (6 lignes)
+function UI:SheetHeights()
+    local g = GEO[STYLE]
+    local fixed = FixedHeight(g, false) + TOGGLE_H + 2 * g.ai
+    return fixed + SCENE_MIN + 3 * ROW_H, fixed + SCENE_MAX + 6 * ROW_H
+end
+
+-- Taille de départ. L'ancienne fenêtre (jusqu'à 0.9) gardait la sienne dans settings.size : elle n'est ni lue ni
+-- effacée, la feuille a sa propre taille dans settings.sheet. Toujours bornée, et jamais plus haute que l'écran.
+function UI:SheetSize()
+    local s = DB().settings
+    local minH, defH = self:SheetHeights()
+    local sz = type(s.sheet) == "table" and s.sheet or {}
+    local function Num0(v, d) v = tonumber(v); return v and v == v and v or d end
+    local w = math.max(W, math.min(MAX_W, Num0(sz[1], W)))
+    local h = math.max(minH, math.min(MAX_H, Num0(sz[2], defH)))
+    local screen = (UIParent:GetHeight() or 0) / (tonumber(s.scale) or 1) - 24
+    if screen > minH and h > screen then h = math.floor(screen) end
+    return w, h
+end
+
 function UI:Create()
     if self.frame then return end
     local db = DB()
     if not db or not ns.Data or not ns.Econ then return end
     self:InitStyle()                                 -- fixe le style (wow / moderne) avant toute création
+    local wow = IsWow()
+    local g = GEO[STYLE]
 
     local f = CreateFrame("Frame", "FlyAndForgeFrame", UIParent)
-    -- taille : W × H est le minimum ; la taille choisie est restaurée depuis settings.size
-    local w0, h0 = W, H
-    local sz = db.settings.size
-    if type(sz) == "table" then
-        w0 = math.max(W, math.min(MAX_W, tonumber(sz[1]) or W))
-        h0 = math.max(H, math.min(MAX_H, tonumber(sz[2]) or H))
-    end
-    f:SetSize(w0, h0)
+    local minH = self:SheetHeights()
+    f:SetSize(self:SheetSize())
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
+    f:SetFrameLevel(10)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:SetResizable(true)
     if f.SetResizeBounds then
-        pcall(f.SetResizeBounds, f, W, H, MAX_W, MAX_H)
+        pcall(f.SetResizeBounds, f, W, minH, MAX_W, MAX_H)
     else
-        pcall(f.SetMinResize, f, W, H)
+        pcall(f.SetMinResize, f, W, minH)
         pcall(f.SetMaxResize, f, MAX_W, MAX_H)
     end
     if f.SetDontSavePosition then f:SetDontSavePosition(true) end
     f:Hide()
+    f:SetScale(db.settings.scale or 1)
+    self.frame = f
     local pt = db.settings.point
-    if type(pt) == "table" and pt[1] then
-        f:SetPoint(pt[1], UIParent, pt[2] or pt[1], pt[3] or 0, pt[4] or 0)
-    else
+    if not (type(pt) == "table" and type(pt[1]) == "string"
+        and pcall(f.SetPoint, f, pt[1], UIParent, pt[2] or pt[1], tonumber(pt[3]) or 0, tonumber(pt[4]) or 0)) then
+        f:ClearAllPoints()
         f:SetPoint("CENTER")
     end
-    f:SetScale(db.settings.scale or 1)
     tinsert(UISpecialFrames, "FlyAndForgeFrame")
-    f.bg = f:CreateTexture(nil, "BACKGROUND")
-    f.bg:SetAllPoints()
-    local wowFrame = false
-    if IsWow() and f.bg:SetTexture(DIALOG_BG, "REPEAT", "REPEAT") ~= false then
-        -- style « wow » : fond de boîte de dialogue + bordure dorée Blizzard, dessinée AUTOUR de la fenêtre
-        -- (la mise en page compacte 400×416 reste identique)
-        if f.bg.SetHorizTile then f.bg:SetHorizTile(true); f.bg:SetVertTile(true) end
-        local ok, bf = pcall(CreateFrame, "Frame", nil, f, "BackdropTemplate")
-        if ok and bf and bf.SetBackdrop and pcall(bf.SetBackdrop, bf, { edgeFile = DIALOG_BORDER, edgeSize = 24 }) then
-            bf:SetPoint("TOPLEFT", -7, 7)
-            bf:SetPoint("BOTTOMRIGHT", 7, -7)
-            bf:SetFrameLevel(f:GetFrameLevel() + 40)
-            Themed(function() local t = Tint(); bf:SetBackdropBorderColor(t[1], t[2], t[3], 1) end)
-            wowFrame = true
-        end
-    end
-    if not wowFrame then
+
+    if wow then
+        f.metal, f.title = Theme.Window(f, "Fly & Forge", true)
+    else
+        f.bg = f:CreateTexture(nil, "BACKGROUND")
+        f.bg:SetAllPoints()
         Border(f, { 0, 0, 0, 1 })
-        Themed(function() f.bg:SetColorTexture(C.bg[1], C.bg[2], C.bg[3], C.bg[4] or 0.97) end)
+        Themed(function() f.bg:SetColorTexture(C.cardTop[1], C.cardTop[2], C.cardTop[3], 0.98) end)
+        local shadow = Tex(f, "BACKGROUND", { 0, 0, 0, 0.5 })
+        shadow:SetDrawLayer("BACKGROUND", -8)
+        shadow:SetPoint("TOPLEFT", -5, 5)
+        shadow:SetPoint("BOTTOMRIGHT", 5, -5)
     end
-    local shadow = Tex(f, "BACKGROUND", { 0, 0, 0, 0.5 })
-    shadow:SetDrawLayer("BACKGROUND", -8)
-    shadow:SetPoint("TOPLEFT", wowFrame and -10 or -6, wowFrame and 10 or 6)
-    shadow:SetPoint("BOTTOMRIGHT", wowFrame and 10 or 6, wowFrame and -10 or -6)
 
     f:SetScript("OnShow", function()
         local d = DB()
         if d then d.settings.shown = true end
         if UI.halo then UI.halo.ag:Play() end
+        if UI.scene then UI.scene.curDef = nil end   -- les modèles restent parfois vides tant que la fenêtre était cachée
         UI:Refresh()
         UI:ShowAwaySummary()                         -- 0.9
         ns.F:Fire("WINDOW_OPENED")
-        -- avatar : rechargé (les modèles restent parfois vides tant que la fenêtre était cachée) puis salut
-        UI:RefreshAvatar()
+        UI:RefreshAvatar()                           -- rechargé (même raison), puis salut
         C_Timer.After(0.4, function() UI:AvatarAnim(ANIM.wave) end)
     end)
     f:SetScript("OnHide", function()
@@ -3279,24 +3296,25 @@ function UI:Create()
         end
         if UI.halo then UI.halo.ag:Stop() end
         UI:HideRare()
-        if UI.bossFrame and not UI.bossFrame.dying then UI.bossFrame:Hide() end
+        UI:HideConfirm()
+        UI:EndBossDeath()
+        UI:CloseBossFrame()
     end)
-    self.frame = f
 
     self:BuildHeader(f)
-    self:BuildPills(f)
-    self:BuildSpells(f)
+    self:BuildPills()
+    self:BuildScene(f)
+    self:BuildAction(f)
     self:BuildPlay(f)
+    self:BuildSpells()
+    self:BuildBossFrame()
+    self:BuildOverlays(f)
 
-    -- barre d'onglets + zone des onglets (tailles explicites, recalculées par Relayout)
-    local tabBar = CreateFrame("Frame", nil, f)
-    tabBar:SetPoint("TOPLEFT", self.clickCard, "BOTTOMLEFT", 0, -GAP)
-    tabBar:SetSize(TAB_W, TABBAR_H)
-    self.tabBar = tabBar
-    local tabArea = CreateFrame("Frame", nil, f)
-    tabArea:SetPoint("TOPLEFT", tabBar, "BOTTOMLEFT", 0, -TAB_GAP)
-    tabArea:SetSize(TAB_W, TAB_H)
-    self.tabArea = tabArea
+    -- zone des onglets : panneau en creux du jeu (« wow »), à plat sinon
+    local area = CreateFrame("Frame", nil, f)
+    area:SetFrameLevel(f:GetFrameLevel() + 2)
+    if wow then Theme.Panel(area) end
+    self.tabArea, self.tabInset = area, g.ai
 
     self:BuildFooter(f)
     self:BuildRare(f)
@@ -3309,7 +3327,7 @@ function UI:Create()
     -- poignée de redimensionnement (coin bas droit)
     local grip = CreateFrame("Button", nil, f)
     grip:SetSize(16, 16)
-    grip:SetPoint("BOTTOMRIGHT", -1, 1)
+    grip:SetPoint("BOTTOMRIGHT", -2, 2)
     grip:SetFrameLevel(f:GetFrameLevel() + 46)
     grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
@@ -3338,43 +3356,88 @@ function UI:Create()
         end)
     end)
 
-    self.playH = PLAY_MOB
-    self:Relayout()                                  -- tailles réelles avant le build des onglets
     self:LayoutTabs()
     self:SelectTab(self.currentTab or "garrison")
 end
 
--- position et taille enregistrées (settings.point, settings.size)
-function UI:SaveGeometry()
+-- position (settings.point) et taille (settings.sheet) ; moveOnly : simple déplacement, la taille n'a pas été choisie
+function UI:SaveGeometry(moveOnly)
     local f, db = self.frame, DB()
     if not f or not db then return end
     local p, _, rp, x, y = f:GetPoint()
     if p then db.settings.point = { p, rp, x, y } end
-    db.settings.size = { math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5) }
+    if not moveOnly then
+        db.settings.sheet = { math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5) }
+    end
 end
 
--- met la fenêtre en page selon sa taille : tout s'étire en largeur, la zone d'onglets prend la hauteur en plus
-function UI:Relayout()
+-- Met la fenêtre en page selon sa taille, l'onglet ouvert et l'état : scène entière dans l'onglet Garnison et pendant un
+-- combat de boss (il se joue dans la scène), bande compacte sinon. keep : ne pas rafraîchir l'onglet (l'appelant le fait).
+function UI:Relayout(keep)
     local f = self.frame
     if not f or not self.tabArea then return end
-    local w, h = f:GetWidth() or W, f:GetHeight() or H
-    local playH = self.playH or PLAY_MOB
-    local tabW = math.floor(w - M * 2 + 0.5)
-    local tabH = math.max(ROW_H, math.floor(h - CHROME_H - playH + 0.5))
-    self.tabW, self.tabH = tabW, tabH
-    self.clickCard:SetHeight(playH)
-    self.bossCard:SetHeight(playH)
-    self.tabBar:SetWidth(tabW)
-    self.tabArea:SetSize(tabW, tabH)
-    for _, t in ipairs(tabOrder) do
-        if t.container then t.container:SetSize(tabW, tabH) end
+    local g, w, h = GEO[STYLE], f:GetWidth() or W, f:GetHeight() or 0
+    local band = (self.currentTab or "garrison") ~= "garrison" and not self.sceneWide
+    local rest = h - FixedHeight(g, band)
+    local sceneH = BAND_H
+    if not band then sceneH = math.max(SCENE_MIN, math.min(SCENE_MAX, rest - (TOGGLE_H + 6 * ROW_H + 2 * g.ai))) end
+    local areaH = math.max(ROW_H, rest - sceneH)
+    self.sceneH = sceneH
+
+    local sc = self.scene
+    sc:SetHeight(sceneH)
+    if self.band ~= band then
+        self.band = band
+        sc.stage:SetShown(not band)
+        if not band then sc.curDef = nil end         -- modèle rechargé : il a pu changer pendant qu'il était caché
+        self.avatarFrame:SetShown(not band)
+        if not band then self:RefreshAvatar() end
+        if self.weak:IsShown() then self:PlaceWeakSpot() end   -- la place a changé sous la cible
     end
-    if self.LayoutGarrison then self:LayoutGarrison() end   -- 2 colonnes ou sous-onglets selon la largeur
-    if self.noBonus then self.noBonus:SetWidth(tabW) end
-    self:LayoutSpells(w)
-    self:LayoutTabs()                                -- libellés ou icônes selon la nouvelle largeur
-    if self.LayoutMythicMarks then self:LayoutMythicMarks() end
+    self.bossName:ClearAllPoints()
+    self.zoneText:ClearAllPoints()
+    local right = band and -(BAND_BTN_W + 16) or -92
+    self.bossName:SetPoint("TOPLEFT", band and 8 or 11, band and -6 or -9)
+    self.bossName:SetPoint("RIGHT", sc, "RIGHT", right, 0)
+    self.zoneText:SetPoint("TOPLEFT", self.bossName, "BOTTOMLEFT", 0, -3)
+    self.zoneText:SetPoint("RIGHT", sc, "RIGHT", right, 0)
+
+    local y = g.head + sceneH + g.g1
+    local function Row(r, height)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", f, "TOPLEFT", g.pad, -y)
+        r:SetPoint("TOPRIGHT", f, "TOPRIGHT", -g.pad, -y)
+        r:SetHeight(height)
+        y = y + height
+    end
+    Row(self.hpBar, BAR_H)
+    local slot = self.actionSlot
+    if band then
+        slot:ClearAllPoints()
+        slot:SetPoint("RIGHT", sc, "RIGHT", -8, 1)
+        slot:SetSize(BAND_BTN_W, 26)
+    else
+        y = y + g.g2
+        Row(slot, g.btn)
+    end
+    self.challengeBtn:GetFontString():SetFont(BFONT, band and 11 or (IsWow() and 12 or 14), "")
+    y = y + g.g3
+    Row(self.clickCard, CLICK_H)
+    y = y + g.g4
+
+    local area = self.tabArea
+    area:ClearAllPoints()
+    area:SetPoint("TOPLEFT", f, "TOPLEFT", g.ax, -y)
+    area:SetSize(w - 2 * g.ax, areaH)
+    self.tabW, self.tabH = w - 2 * g.ax - 2 * g.ai, areaH - 2 * g.ai
+    for _, t in ipairs(tabOrder) do
+        if t.container then t.container:SetSize(self.tabW - 2 * TabPad(t.id), self.tabH) end
+    end
+    self:LayoutHeader()
+    self:LayoutMythicMarks()
     if self.garrisonScroll and self.garrisonScroll.UpdateThumb then self.garrisonScroll.UpdateThumb() end
+    if keep then return end
+    self:ShowSceneParts()
     -- onglet visible : remise en page immédiate (Panels se recale dans refresh)
     local t = tabs[self.currentTab or "garrison"]
     if t and t.container and t.container:IsShown() and t.refresh and f:IsShown() then
@@ -3382,10 +3445,6 @@ function UI:Relayout()
     end
 end
 
-
----------------------------------------------------------------------------
--- Skin : thème de faction dans Kit.C, couleur de classe, blason
----------------------------------------------------------------------------
 local function CopyInto(dst, src, defaultAlpha)
     dst[1] = src[1] or src.r or dst[1]
     dst[2] = src[2] or src.g or dst[2]
@@ -3442,27 +3501,28 @@ end
 -- Rafraîchissement
 ---------------------------------------------------------------------------
 function UI:RefreshPills(active)
-    local bar = self.pillBar
-    local maxW = bar:GetWidth()
-    if not maxW or maxW <= 0 then maxW = W - M * 2 end
-    local x, any = 0, false
-    local function Place(b, text)
-        b.text:SetText(text)
-        local w = b.text:GetStringWidth() + PILL_H + 10
-        if x + w > maxW then b:Hide() return end
-        b:SetWidth(w)
+    local bar, wow = self.pillBar, IsWow()
+    local step, n = BONUS_ICON + 4, 0
+    local room = 9                                   -- « moderne » : sous les boutons, vers la gauche
+    if wow then                                      -- « wow » : entre la difficulté et l'or/s
+        local w = (self.frame:GetWidth() or W) - 78 - (self.ngBadge:GetWidth() or 0) - 6 - TextW(self.gpsText) - 20
+        room = math.max(3, math.floor(w / step))
+    end
+    local function Place(b, tip)
+        if n >= room then b:Hide() return end
+        b.tip = tip
         b:ClearAllPoints()
-        b:SetPoint("LEFT", bar, "LEFT", x, 0)
-        x = x + w + 4
+        if wow then b:SetPoint("LEFT", bar, "LEFT", n * step, 0) else b:SetPoint("RIGHT", bar, "RIGHT", -n * step, 0) end
         b:Show()
-        any = true
+        n = n + 1
+        if GameTooltip:IsOwned(b) then b:GetScript("OnEnter")(b) end   -- temps restant à jour sous la souris
     end
     local eff = Eff()
     for _, info in ipairs(UI.BONUS_INFO) do
         local b = self.badges[info.key]
         if active[info.key] then
             local m = (ns.Data.BONUS and ns.Data.BONUS[info.key] or 1) + ((eff and eff.bonus and eff.bonus[info.key]) or 0)
-            Place(b, L[info.label] .. " ×" .. Mult(m))
+            Place(b, { L[info.label], { L["Production ×%s"]:format(Mult(m)), 1, 1, 1 } })
         else
             b:Hide()
         end
@@ -3471,15 +3531,16 @@ function UI:RefreshPills(active)
     for i, b in ipairs(self.buffPills) do
         local buff = buffs[i]
         if buff then
-            b.icon:SetTexture(buff.icon or QUESTION)
-            b:SetColor(C.class)
-            local m = (buff.mult and buff.mult ~= 1) and (" ×" .. Mult(buff.mult)) or ""
-            Place(b, (buff.name or L["Bonus"]) .. m .. "  " .. Clock(buff.remaining))
+            b.tex:SetTexture(buff.icon or QUESTION)
+            b:SetBorderColor(C.class[1], C.class[2], C.class[3], 1)
+            local tip = { (buff.name or L["Bonus"]) .. ((buff.mult and buff.mult ~= 1) and (" ×" .. Mult(buff.mult)) or "") }
+            tip[2] = { L["Encore %s"]:format(Clock(buff.remaining)), 1, 1, 1 }
+            Place(b, tip)
         else
             b:Hide()
         end
     end
-    self.noBonus:SetShown(not any)
+    if n == 0 then Place(self.noBonus, self.noBonus.tip) else self.noBonus:Hide() end
 end
 
 function UI:RefreshSpells(db)
@@ -3487,10 +3548,8 @@ function UI:RefreshSpells(db)
     local buffs = (ns.F.GetBuffs and ns.F:GetBuffs()) or {}
     for _, s in ipairs(self.spellSlots or {}) do
         local def = s.def
-        local name, icon = Label("spell", def)
+        local _, icon = Label("spell", def)
         s.icon.tex:SetTexture(icon)
-        s.name:SetText(name)
-        s.name:SetTextColor(C.class[1], C.class[2], C.class[3])
         local unlocked = not ns.Econ.SpellUnlocked or ns.Econ.SpellUnlocked(db, def.id)
         local active
         for _, b in ipairs(buffs) do
@@ -3500,9 +3559,7 @@ function UI:RefreshSpells(db)
             s.icon.tex:SetDesaturated(true)
             s.icon.tex:SetVertexColor(0.6, 0.6, 0.6)
             s.lock:Show()
-            s.status:SetText(L["Verrouillé"])
-            s.status:SetTextColor(unpack(C.muted))
-            s.name:SetTextColor(unpack(C.muted))
+            s.status:SetText("")
             s.icon:SetBorderColor(1, 1, 1, 0.12)
             if s.readyAt ~= 0 then ClearCD(s.cd); s.readyAt = 0 end
         else
@@ -3512,17 +3569,16 @@ function UI:RefreshSpells(db)
             local rem, total = 0, 0
             if ns.F.GetSpellCooldown then rem, total = ns.F:GetSpellCooldown(def.id) end
             rem, total = rem or 0, total or 0
-            if active then
-                s.status:SetText(L["Actif · %s"]:format(Clock(active.remaining)))
+            if active then                           -- vert : temps d'effet ; blanc : recharge ; vide : prêt
+                s.status:SetText(Clock(active.remaining))
                 s.status:SetTextColor(unpack(C.green))
                 s.icon:SetBorderColor(C.gold[1], C.gold[2], C.gold[3], 1)
             elseif rem > 0 then
                 s.status:SetText(Clock(rem))
-                s.status:SetTextColor(unpack(C.muted))
+                s.status:SetTextColor(unpack(C.text))
                 s.icon:SetBorderColor(1, 1, 1, 0.12)
             else
-                s.status:SetText(L["Prêt"])
-                s.status:SetTextColor(unpack(C.green))
+                s.status:SetText("")
                 s.icon:SetBorderColor(C.class[1], C.class[2], C.class[3], 0.9)
             end
             -- balayage : ne relancer que si l'échéance a bougé
@@ -3540,67 +3596,45 @@ function UI:RefreshSpells(db)
     end
 end
 
--- place le point faible des mobs sur un anneau autour du bouton de clic : angle aléatoire, rayon de 45 à 80 px
--- (réduit si la zone est petite), jamais sur le bouton, toujours dans la zone de jeu (donc ni sur les sorts,
--- ni sur les onglets, qui sont hors de cette zone). Coordonnées relatives au coin haut gauche de la fenêtre.
+-- place le point faible des mobs au hasard dans la scène (hors du nom du boss) ; coordonnées depuis son coin haut gauche
+local WEAK_DRIFT = 9                                -- amplitude maximale de la dérive (px)
 function UI:PlaceWeakSpot()
-    local f, weak, b, zone = self.frame, self.weak, self.clickBtn, self.playZone
-    if not (f and weak and b) then return end
-    local fl, ft = f:GetLeft(), f:GetTop()
-    local bx, by = b:GetCenter()
-    if not (fl and ft and bx and by) then return end
-    local cx, cy = bx - fl, by - ft                  -- centre du bouton (y négatif vers le bas)
-    local half = weak:GetWidth() / 2
-    local bHalf = math.max(b:GetWidth(), b:GetHeight()) / 2
-    local DRIFT = 9                                  -- amplitude maximale de la dérive (px)
-    local rMin = bHalf * 1.42 + half + 4 + DRIFT     -- assez loin pour ne jamais chevaucher le bouton, même en bougeant
-    local rMax = math.max(rMin + 10, 80)
-    -- rectangle autorisé : la zone de jeu (cartes clic + ennemi), moins une marge
-    local zl, zr, zt, zb
-    if zone and zone:GetLeft() then
-        zl, zr = zone:GetLeft() - fl + half + 2, zone:GetRight() - fl - half - 2
-        zt, zb = zone:GetTop() - ft - half - 2, zone:GetBottom() - ft + half + 2
-    else
-        zl, zr, zt, zb = half + 8, f:GetWidth() - half - 8, -half - 8, -f:GetHeight() + half + 8
+    local weak, sc = self.weak, self.scene
+    if not (weak and sc) then return end
+    local w, h = sc:GetWidth() or 0, sc:GetHeight() or 0
+    local half = weak:GetWidth() / 2 + 2
+    local zl, zr = half, w - half
+    if self.band then zr = zr - BAND_BTN_W - 12 end  -- jamais sur le bouton de défi logé dans la bande
+    local zt, zb = -half, -h + half
+    if not self.band then zt = zt - 40 end
+    local function In(a, b, m)                       -- tirage entre a et b, avec une marge pour la dérive si la place le permet
+        if b - a > 2 * m then a, b = a + m, b - m end
+        return a + math.random() * (b - a)
     end
-    local x, y
-    for _ = 1, 24 do
-        local a = math.random() * 2 * math.pi
-        local r = rMin + math.random() * (rMax - rMin)
-        local px, py = cx + math.cos(a) * r, cy + math.sin(a) * r
-        if px >= zl and px <= zr and py <= zt and py >= zb then x, y = px, py break end
-    end
-    if not x then                                    -- repli : à droite du bouton, à mi-hauteur de la zone
-        x = math.min(zr, cx + rMin + 8)
-        y = math.max(zb, math.min(zt, cy))
-    end
+    local x, y = In(zl, zr, WEAK_DRIFT), In(zb, zt, WEAK_DRIFT)
     weak.relX, weak.relY = x, y                      -- position visuelle courante (mise à jour par la dérive)
     weak.baseX, weak.baseY = x, y                    -- point d'ancrage d'origine (la dérive part toujours d'ici)
     weak.bounds = { zl, zr, zt, zb }
     -- dérive douce (Lissajous) : amplitude 5 à 9 px, vitesse et phase aléatoires
-    weak.ampX, weak.ampY = 5 + math.random() * (DRIFT - 5), 5 + math.random() * (DRIFT - 5)
+    weak.ampX, weak.ampY = 5 + math.random() * (WEAK_DRIFT - 5), 5 + math.random() * (WEAK_DRIFT - 5)
     weak.fx, weak.fy = 1.3 + math.random() * 0.9, 1.6 + math.random() * 0.9
     weak.phx, weak.phy = math.random() * 2 * math.pi, math.random() * 2 * math.pi
     weak.t0 = GetTime()
     weak:ClearAllPoints()
-    weak:SetPoint("CENTER", f, "TOPLEFT", x, y)
+    weak:SetPoint("CENTER", sc, "TOPLEFT", x, y)
 end
 
 -- dérive du critique des mobs : un seul OnUpdate sur son calque, position recalculée depuis le point d'origine
 function UI:UpdateWeakDrift()
-    local weak, f = self.weak, self.frame
-    if not (weak and f and weak:IsShown() and weak.baseX) then return end
+    local weak = self.weak
+    if not (weak and weak:IsShown() and weak.baseX) then return end
     local t = GetTime() - (weak.t0 or GetTime())
-    local x = weak.baseX + weak.ampX * math.sin(weak.fx * t + weak.phx)
-    local y = weak.baseY + weak.ampY * math.sin(weak.fy * t + weak.phy)
     local bnd = weak.bounds
-    if bnd then                                      -- reste dans les cartes de jeu (zone écrêtée)
-        x = math.max(bnd[1], math.min(bnd[2], x))
-        y = math.min(bnd[3], math.max(bnd[4], y))
-    end
+    local x = math.max(bnd[1], math.min(bnd[2], weak.baseX + weak.ampX * math.sin(weak.fx * t + weak.phx)))
+    local y = math.min(bnd[3], math.max(bnd[4], weak.baseY + weak.ampY * math.sin(weak.fy * t + weak.phy)))
     weak.relX, weak.relY = x, y
     weak:ClearAllPoints()
-    weak:SetPoint("CENTER", f, "TOPLEFT", x, y)
+    weak:SetPoint("CENTER", self.scene, "TOPLEFT", x, y)
 end
 
 -- synchronise point faible, incantation et rare avec l'état réel (rattrape un événement manqué)
@@ -3634,6 +3668,7 @@ function UI:SyncLive()
         row.cast = nil
         row:Hide()
     end
+    self.castIdle:SetShown(self.sceneState == "fight" and not cast)
 
     local rare = F.GetRare and F:GetRare()
     if rare then
@@ -3656,95 +3691,118 @@ local function SetBarColor(bar, key)
     if bar.colorKey ~= key then bar:SetColorKey(key) end
 end
 
+-- état de la zone du haut : "mob" (on farme), "boss" (prêt à être défié), "blocked" (prêt, mais la garnison ne le bat
+-- pas), "fight" (combat, clé mythique comprise), "mythic" (mobs d'une clé)
+local function SceneState(e, block)
+    if e.kind == "boss" then return "fight" end
+    if e.mythic then return "mythic" end
+    if e.canChallenge then return block and "blocked" or "boss" end
+    return "mob"
+end
+
+-- ce qui est visible dans la scène selon l'état et la place (bande ou entière)
+function UI:ShowSceneParts()
+    local st, band = self.sceneState, self.band
+    local fight = st == "fight"
+    self.zoneCount:SetShown(not band and not fight)
+    self.mobCard:SetShown(not band and not fight)
+    self.zoneBar:SetShown(not fight)
+    for _, a in ipairs(self.affixIcons) do a:SetShown(a.def ~= nil and not band) end
+    for _, m in ipairs(self.mountIcons) do m:SetShown(m.def ~= nil and not band) end
+    for _, p in ipairs(self.petIcons) do p:SetShown(p.def ~= nil and not band) end
+end
+
 function UI:RefreshEnemy(db)
     local e = GetEnemy(db)
     if not e then return end
     local Data = ns.Data
-    local isBoss = e.kind == "boss"
-    local name, icon = e.name, e.icon
-    if isBoss and e.def then name, icon = Label("boss", e.def) end
-    name, icon = name or "?", icon or QUESTION
-    self.enemyIconPath = icon
-    self.enemyIcon.tex:SetTexture(icon)
-    self.bossName:SetText(name)
-
     local my = e.mythic                              -- V5 : course mythique en cours (nil sinon)
-    self.inMythic = my ~= nil
+    local block = e.kind ~= "boss" and not my and e.canChallenge and ns.F.GetBlockInfo and ns.F:GetBlockInfo() or nil
+    local st = SceneState(e, block)
+    local fight = st == "fight"
+    self.sceneState, self.inMythic = st, my ~= nil
 
-    -- en-tête : zone + progression des mobs, ou bandeau du donjon mythique + affixes
+    -- place : un combat (ou la mort du boss) se joue dans la scène entière, quel que soit l'onglet
+    local wide = fight or self.scene.dying or false
+    if self.sceneWide ~= wide then
+        self.sceneWide = wide
+        self:Relayout()
+    end
+
+    -- boss montré : celui de la zone, ou du donjon mythique
+    local bdef = e.def
+    if my then bdef = my.dungeon and my.dungeon.boss or (fight and e.def) or nil
+    elseif not fight and ns.Econ.ZoneInfo then
+        local _, d = ns.Econ.ZoneInfo(e.zone)
+        bdef = d
+    end
+    local bname, bicon = e.name, e.icon
+    if bdef then
+        bname, bicon = Label("boss", bdef)
+    end
+    self:SetSceneBoss(bdef, bicon, bname)
+
+    -- ligne de zone (ou de donjon) et compteur
     if my then
         local done, tot = my.mobsDone or 0, my.mobsTotal or (Data.MYTHIC and Data.MYTHIC.mobs) or 40
         local dn = (my.dungeon and my.dungeon.name) or L["Donjon mythique"]
-        self.zoneText:SetText(string.format("%s%s +%s|r  %s", hex(C.gold), dn, tostring(my.key or "?"),
-            isBoss and (hex(C.red) .. "BOSS|r") or (math.min(done, tot) .. " / " .. tot)))
-        self.zoneCount:Hide()
-        self.zoneBar:SetProgress(isBoss and 1 or (tot > 0 and done / tot or 0))
-        SetBarColor(self.zoneBar, isBoss and "red" or "accent")
-        local affixes = my.affixes or {}
-        for i, a in ipairs(self.affixIcons) do
-            local def = affixes[i]
-            a.def = def
-            if def then
-                a.tex:SetTexture(def.icon or QUESTION)
-                a:Show()
-            else
-                a:Hide()
-            end
-        end
+        local count = math.min(done, tot) .. " / " .. tot
+        self.zoneText:SetText(string.format("%s%s +%s|r", hex(C.gold), dn, tostring(my.key or "?")) .. (self.band and ("  ·  " .. count) or ""))
+        self.zoneCount:SetText(count)
+        self.zoneBar:SetProgress(tot > 0 and done / tot or 0)
+    elseif fight then
+        local kb = (db.bossKills or 0) * (Data.BOSS_KILL_BONUS or 0) * 100
+        self.zoneText:SetText(L["%sBOSS|r  ·  butin %s%s po|r  ·  vaincus %d (+%d %%)"]:format(
+            hex(C.red), hex(C.gold), Num(e.reward or 0), db.bossKills or 0, math.floor(kb + 0.5)))
     else
-        for _, a in ipairs(self.affixIcons) do a.def = nil; a:Hide() end
-        if not self.bossMsg:IsShown() then self.zoneCount:Show() end
-        local zt = L["Zone %d"]:format(e.zone or 1)
-        if e.zoneName then zt = zt .. "  ·  " .. e.zoneName end
-        if e.tier and e.tier > 0 then zt = zt .. "  " .. hex(C.accent) .. L["(palier %d)"]:format(e.tier + 1) .. "|r" end
+        local zt = L["%s, zone %d"]:format(e.zoneName or "?", e.zone or 1)
+        if e.tier and e.tier > 0 then zt = zt .. "  " .. L["(palier %d)"]:format(e.tier + 1) end
         self.zoneText:SetText(zt)
         local size = e.zoneSize or Data.ZONE_SIZE or 100
         local kills = math.min(e.mobKills or 0, size)
-        if isBoss then
-            self.zoneCount:SetText(hex(C.red) .. "BOSS|r")
-            self.zoneBar:SetProgress(1)
-            SetBarColor(self.zoneBar, "red")
-        else
-            self.zoneCount:SetText(kills .. " / " .. size)
-            self.zoneBar:SetProgress(size > 0 and kills / size or 0)
-            SetBarColor(self.zoneBar, kills >= size and "gold" or "accent")
-        end
+        self.zoneCount:SetText(kills .. " / " .. size)
+        self.zoneBar:SetProgress(size > 0 and kills / size or 0)
+    end
+    local affixes = my and my.affixes or {}
+    for i, a in ipairs(self.affixIcons) do
+        a.def = affixes[i]
+        if a.def then a.tex:SetTexture(a.def.icon or QUESTION) end
     end
 
-    -- sous-titre et PV
-    if my then
-        self.bossTier:SetText(isBoss
-            and L["%sBOSS|r  ·  Mythique +%s"]:format(hex(C.red), tostring(my.key or "?"))
-            or L["%sMythique +%s|r%s"]:format(hex(C.accent), tostring(my.key or "?"),
-                e.level and L["  ·  niveau %s"]:format(Num(e.level)) or ""))
-    elseif isBoss then
-        local kb = (db.bossKills or 0) * (Data.BOSS_KILL_BONUS or 0) * 100
-        self.bossTier:SetText(L["%sBOSS|r  ·  butin %s%s po|r  ·  vaincus %d (+%d %%)"]:format(
-            hex(C.red), hex(C.gold), Num(e.reward or 0), db.bossKills or 0, math.floor(kb + 0.5)))
-    else
-        self.bossTier:SetText(L["Niveau %s"]:format(Num(e.level or 0)))
+    -- mob en cours
+    if not fight then
+        local icon = e.icon or QUESTION
+        self.enemyIconPath = icon
+        self.enemyIcon.tex:SetTexture(icon)
+        self.mobName:SetText(e.name or "?")
+        local lvl = L["Niveau %s"]:format(Num(e.level or 0))
+        self.bossInfo:SetText(lvl .. "  ·  " .. hex(C.gold) .. "+" .. L["%s po"]:format(Num(e.reward or 0)) .. "|r")
+        self.mobCard.tip = { e.name or "?", { lvl, 0.7, 0.7, 0.7 }, { L["%s+%s po|r par mob  ·  Mobs tués : %s"]:format(
+            hex(C.gold), Num(e.reward or 0), Num((db.counters and db.counters.mobKills) or 0)), 1, 1, 1 } }
     end
+
+    -- barre : PV de l'ennemi, boss prêt, ou garnison bloquée (part des dégâts nécessaires)
     local maxHP = e.maxHP or 0
-    local hp = e.hp or maxHP
-    if hp > maxHP then hp = maxHP end
-    if hp < 0 then hp = 0 end
-    self.hpBar:SetProgress(maxHP > 0 and hp / maxHP or 0)
-    self.hpBar.text:SetText(Num(hp) .. " / " .. Num(maxHP))
-
-    -- halo et bordure rouges en boss (bordure réappliquée à chaque fois : le skin la remet à zéro)
-    local p = self.bossCard
-    if isBoss then
-        p:SetBorderColor(C.red[1], C.red[2], C.red[3], 0.8)
-        if not self.bossGlow:IsShown() then
-            self.bossGlow:Show()
-            self.bossGlow.ag:Play()
-        end
+    local hp = math.max(0, math.min(e.hp or maxHP, maxHP))
+    local bar, why = self.hpBar, self.whyRow
+    why.info = block
+    if block then
+        why.text:SetText(L["Garnison bloquée : %s dégâts sur %s (%d %%)"]:format(Num(block.have), Num(block.need), block.pct))
+        bar:SetProgress(block.need > 0 and block.have / block.need or 0)
+        bar.text:SetText("")
+    elseif st == "boss" then
+        bar:SetProgress(1)
+        bar.text:SetText(L["Le boss t'attend"])
     else
-        p:ResetBorder()
-        if self.bossGlow:IsShown() then
-            self.bossGlow.ag:Stop()
-            self.bossGlow:Hide()
-        end
+        bar:SetProgress(maxHP > 0 and hp / maxHP or 0)
+        bar.text:SetText(Num(hp) .. " / " .. Num(maxHP))
+    end
+    why:SetShown(block ~= nil)
+    SetBarColor(bar, st == "boss" and "gold" or "red")
+
+    if fight ~= self.bossGlow:IsShown() then
+        self.bossGlow:SetShown(fight)
+        if fight then self.bossGlow.ag:Play() else self.bossGlow.ag:Stop() end
     end
 
     -- chrono (le texte et la barre sont animés par OnUpdate)
@@ -3762,74 +3820,49 @@ function UI:RefreshEnemy(db)
         end
         table.sort(marks, function(a, b) return a.pos > b.pos end)
         timer.marks = marks
-        self:LayoutMythicMarks()
         timer:Show()
-    elseif isBoss and e.bossEnds then
+    elseif fight and e.bossEnds then
         timer.marks = nil
-        self:LayoutMythicMarks()
         timer.ends = e.bossEnds
         timer.total = (ns.Econ.BossTimer and ns.Econ.BossTimer(db, Eff())) or (Data.BOSS_FIGHT and Data.BOSS_FIGHT.timer) or 30
         timer:Show()
-    elseif timer:IsShown() then
-        timer.ends = nil
-        timer.marks = nil
-        self:LayoutMythicMarks()
+    else
+        timer.ends, timer.marks = nil, nil
         timer:Hide()
     end
+    self:LayoutMythicMarks()
 
-    -- bouton « Défier le boss » (pas en mythique)
+    -- bouton « Défier le boss » : grisé avec le nombre de mobs restants tant que le boss n'est pas là
     local ch = self.challengeBtn
-    if not isBoss and not my and e.canChallenge then
-        if not ch:IsShown() then
-            ch:Show()
-            ch.glow:Show()
-            ch.glow.ag:Play()
-        end
-    elseif ch:IsShown() then
-        ch.glow.ag:Stop()
-        ch.glow:Hide()
-        ch:Hide()
+    local ready = st == "boss" or st == "blocked"
+    ch:SetShown(ready or st == "mob")
+    ch:SetEnabledState(ready)
+    if ready then
+        ch:SetText(L["Défier le boss"])
+    else
+        local left = math.max(0, (e.zoneSize or 100) - (e.mobKills or 0))
+        ch:SetText((left == 1 and L["Boss dans %d mob"] or L["Boss dans %d mobs"]):format(left))
+    end
+    if ready ~= (ch.glow:IsShown() and true or false) then
+        ch.glow:SetShown(ready)
+        if ready then ch.glow.ag:Play() else ch.glow.ag:Stop() end
     end
 
-    -- 0.9 : garnison bloquée
-    local block = ch:IsShown() and ns.F.GetBlockInfo and ns.F:GetBlockInfo() or nil
-    self.whyRow.info = block
-    if block then
-        self.whyRow.text:SetText(L["Garnison bloquée : %s dégâts sur %s (%d %%)"]:format(Num(block.have), Num(block.need), block.pct))
-    end
-    self.whyRow:SetShown(block ~= nil)
-
-    -- ligne d'info (mobs) : sous la barre de PV ; masquée pendant un boss ou quand « Défier » s'affiche
-    local total = (db.counters and db.counters.mobKills) or 0
-    self.bossInfo:SetText(L["%s+%s po|r par mob  ·  Mobs tués : %s"]:format(
-        hex(C.gold), Num(e.reward or 0), Num(total)))
-    self.bossInfo:SetShown(not isBoss and not my and not ch:IsShown())
-
-    -- V6 : pendant un boss, fenêtre de boss 3D ; le bouton de clic principal est verrouillé
+    -- V6 : pendant un boss, le bouton de clic principal est verrouillé
     local b = self.clickBtn
-    if b and (b.bossLock or false) ~= isBoss then
-        b.bossLock = isBoss
+    if (b.bossLock or false) ~= fight then
+        b.bossLock = fight
         b:ApplyIcon()
-        if self.halo then
-            if isBoss then self.halo.ag:Stop(); self.halo:SetAlpha(0.15)
-            elseif not b.empty then self.halo:SetAlpha(1); self.halo.ag:Play() end
-        end
+        if fight then self.halo.ag:Stop(); self.halo:SetAlpha(0.15)
+        elseif not b.empty then self.halo:SetAlpha(1); self.halo.ag:Play() end
     end
-    if isBoss then
-        self.clickText:SetText(L["Vise les points"])
-        self.clickDmg:SetText(L["faibles !"])
+    if fight then
+        self.clickText:SetText(L["Vise les points faibles !"])
         self:OpenBossFrame(e)
-        self:RefreshBossFrame(e)
     else
         self:CloseBossFrame()
     end
-
-    -- hauteur de la zone de jeu : la carte grandit pendant un boss ou une course mythique (chrono + incantation)
-    local playH = (isBoss or my or block) and PLAY_BOSS or PLAY_MOB
-    if self.playH ~= playH then
-        self.playH = playH
-        self:Relayout()
-    end
+    self:ShowSceneParts()
 end
 
 -- repères +3 / +2 sur la barre de chrono mythique (repositionnés si la largeur change)
@@ -3992,14 +4025,13 @@ local function ActiveList(kind)
     return {}
 end
 
--- sous-titre (titre actif ou nom du perso · faction), mascotte et monture actives
+-- nom du perso avec son titre actif, mascottes et montures actives (cachées quand la scène est réduite)
 function UI:RefreshIdentity()
     if not self.subtitle then return end
     self:RefreshNG()
-    local skin = self.skin or {}
     local who = (ns.F and ns.F.GetTitleText and ns.F:GetTitleText()) or PlayerName()
-    local where = (skin.faction == "Alliance" and "Alliance") or (skin.faction == "Horde" and "Horde") or L["Garnison"]
-    self.subtitle:SetText((who ~= "" and (who .. "  ·  ") or "") .. where)
+    self.subtitle:SetText(who ~= "" and who or L["Garnison"])
+    self:LayoutHeader()
     local info = ns.F and ns.F.GetTitleInfo and ns.F:GetTitleInfo()
     if self.titleGlow then self.titleGlow:SetShown(info and info.style == "glow" or false) end
     -- mascottes et montures actives (listes en V7)
@@ -4008,7 +4040,7 @@ function UI:RefreshIdentity()
         pet.def = pd
         if pd then
             pet.tex:SetTexture(pd.icon or QUESTION)
-            pet:Show()
+            pet:SetShown(not self.band)
             pet.wig:Play()
         else
             pet.wig:Stop()
@@ -4020,7 +4052,7 @@ function UI:RefreshIdentity()
         mount.def = md
         if md then
             mount.tex:SetTexture(md.icon or QUESTION)
-            mount:Show()
+            mount:SetShown(not self.band)
         else
             mount.pulse:Stop()
             mount.glow:Hide()
@@ -4058,11 +4090,9 @@ function UI:RefreshNG()
     b.level = lvl
     local c = (type(info.color) == "table" and info.color) or NG_COLORS[lvl] or NG_RED
     local r, g, bl = c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1
-    b.text:SetText(lvl > 0 and ("NG+" .. lvl) or L["Normal"])
-    b.text:SetTextColor(math.min(1, r * 0.4 + 0.6), math.min(1, g * 0.4 + 0.6), math.min(1, bl * 0.4 + 0.6))
-    b.bg:SetColorTexture(r * 0.45, g * 0.45, bl * 0.45, 0.9)
-    b:SetBorderColor(r, g, bl, 1)
-    b:SetWidth(math.max(34, (b.text:GetStringWidth() or 30) + 10))
+    b.text:SetText((IsWow() and "" or "·  ") .. (lvl > 0 and L["Nouvelle partie +%d"]:format(lvl) or L["Difficulté normale"]))
+    b.text:SetTextColor(math.min(1, r * 0.4 + 0.45), math.min(1, g * 0.4 + 0.45), math.min(1, bl * 0.4 + 0.45))
+    self:LayoutHeader()
     if lvl >= 5 then b.pulse:Play() else b.pulse:Stop(); b:SetAlpha(1) end
 end
 
@@ -4144,7 +4174,7 @@ end
 function UI:RefreshMountGlow(active)
     local boosting = active and (active.taxi or active.mount) and true or false
     for _, mount in ipairs(self.mountIcons or {}) do
-        if mount:IsShown() and boosting ~= mount.boosting then
+        if mount.def and boosting ~= mount.boosting then
             mount.boosting = boosting
             mount.glow:SetShown(boosting)
             if boosting then mount.pulse:Play() else mount.pulse:Stop() end
@@ -4192,10 +4222,10 @@ end
 
 function UI:BuildTitlePicker()
     local f = self.frame
-    local p = Card(f)
-    p:SetSize(250, 230)
+    local p = Popup(f)
+    p:SetSize(330, 300)
     p:SetFrameLevel(f:GetFrameLevel() + 85)
-    p:SetPoint("TOPLEFT", self.subtitle, "BOTTOMLEFT", -4, -8)
+    p:SetPoint("TOPLEFT", self.subtitle, "BOTTOMLEFT", 0, -8)
     p:EnableMouse(true)
     p:Hide()
     local title = Section(p, L["TITRES"])
@@ -4210,9 +4240,9 @@ function UI:BuildTitlePicker()
     local holder = CreateFrame("Frame", nil, p)
     holder:SetPoint("TOPLEFT", 6, -24)
     holder:SetPoint("BOTTOMRIGHT", -6, 6)
-    holder:SetSize(238, 200)
+    holder:SetSize(318, 270)
     p.scroll, p.content = Scroll(holder)
-    p.content:SetWidth(232)
+    p.content:SetWidth(312)
     p.rows = {}
     self.titlePicker = p
     return p
@@ -4230,10 +4260,10 @@ local function TitleRow(p, i)
     r.mark:SetColorTexture(1, 0.82, 0.1, 1)
     r.text = Text(r, 11, { 1, 1, 1 })
     r.text:SetPoint("LEFT", 8, 0)
-    r.text:SetPoint("RIGHT", r, "RIGHT", -96, 0)
-    r.cond = Text(r, 9, "muted")
+    r.text:SetPoint("RIGHT", r, "RIGHT", -146, 0)
+    r.cond = Text(r, 10, "muted")
     r.cond:SetPoint("RIGHT", -2, 0)
-    r.cond:SetWidth(92)
+    r.cond:SetWidth(142)
     r.cond:SetJustifyH("RIGHT")
     local hl = r:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
@@ -4488,9 +4518,9 @@ function UI:ClickCrit(value, critMult)
 end
 
 ---------------------------------------------------------------------------
--- Fenêtre de boss (V6) : modèle 3D + points faibles, seul moyen de tuer le boss
+-- Combat de boss (V6), dans la scène : points faibles sur le modèle 3D, seul moyen de tuer le boss.
+-- `bossFrame` est la couche des points, visible seulement pendant le combat (Telemetry s'en sert).
 ---------------------------------------------------------------------------
-local BF_W, BF_H, BF_MODEL_H = 300, 312, 196
 local SPOT_POOL, BF_POP_POOL = 8, 8
 
 local function SpotsCfg() return (ns.Data and ns.Data.BOSS_SPOTS) or {} end
@@ -4539,210 +4569,27 @@ local function NewBossSpot(layer)
     return s
 end
 
-local function SaveBossPoint(bf)
-    local db = DB()
-    local p, _, rp, x, y = bf:GetPoint()
-    if db and p then db.settings.bossPoint = { p, rp, x, y } end
-end
-
 function UI:BuildBossFrame()
     if self.bossFrame then return self.bossFrame end
-    local db = DB()
-    if not db then return nil end
-    local bf = CreateFrame("Frame", "FlyAndForgeBossFrame", UIParent)
-    bf:SetSize(BF_W, BF_H)
-    bf:SetFrameStrata("HIGH")
-    bf:SetToplevel(true)
-    bf:SetMovable(true)
-    bf:EnableMouse(true)
-    bf:SetClampedToScreen(true)
-    if bf.SetDontSavePosition then bf:SetDontSavePosition(true) end
-    local pt = db.settings.bossPoint
-    if type(pt) == "table" and pt[1] then
-        bf:SetPoint(pt[1], UIParent, pt[2] or pt[1], pt[3] or 0, pt[4] or 0)
-    elseif self.frame then
-        bf:SetPoint("TOPLEFT", self.frame, "TOPRIGHT", 16, 0)
-    else
-        bf:SetPoint("CENTER", 220, 0)
-    end
-    bf:SetScale(db.settings.scale or 1)
-
-    -- habillage selon le style (comme la fenêtre principale)
-    bf.bg = bf:CreateTexture(nil, "BACKGROUND")
-    bf.bg:SetAllPoints()
-    local wowOk = false
-    if IsWow() and bf.bg:SetTexture(DIALOG_BG, "REPEAT", "REPEAT") ~= false then
-        if bf.bg.SetHorizTile then bf.bg:SetHorizTile(true); bf.bg:SetVertTile(true) end
-        local ok, bd = pcall(CreateFrame, "Frame", nil, bf, "BackdropTemplate")
-        if ok and bd and bd.SetBackdrop and pcall(bd.SetBackdrop, bd, { edgeFile = DIALOG_BORDER, edgeSize = 24 }) then
-            bd:SetPoint("TOPLEFT", -7, 7)
-            bd:SetPoint("BOTTOMRIGHT", 7, -7)
-            bd:SetFrameLevel(bf:GetFrameLevel() + 40)
-            Themed(function() local t = Tint(); bd:SetBackdropBorderColor(t[1], t[2], t[3], 1) end)
-            wowOk = true
-        end
-    end
-    if not wowOk then
-        Border(bf, { 0, 0, 0, 1 })
-        Themed(function() bf.bg:SetColorTexture(C.bg[1], C.bg[2], C.bg[3], C.bg[4] or 0.97) end)
-    end
-
-    -- en-tête : icône, nom, étiquette ; on y glisse la fenêtre
-    local head = Card(bf)
-    head:SetPoint("TOPLEFT", 6, -6)
-    head:SetPoint("TOPRIGHT", -6, -6)
-    head:SetHeight(26)
-    head:EnableMouse(true)
-    head:RegisterForDrag("LeftButton")
-    head:SetScript("OnDragStart", function() bf:StartMoving() end)
-    head:SetScript("OnDragStop", function() bf:StopMovingOrSizing(); SaveBossPoint(bf) end)
-    bf.icon = Icon(head, 20)
-    bf.icon:SetPoint("LEFT", 4, 0)
-    bf.name = Text(head, 13, "text")
-    bf.name:SetPoint("LEFT", bf.icon, "RIGHT", 6, 0)
-    bf.name:SetPoint("RIGHT", head, "RIGHT", -72, 0)
-    if IsWow() then bf.name:SetFont(FRIZ, 12, "") end
-    bf.tag = Text(head, 9, "red")
-    bf.tag:SetPoint("RIGHT", -6, 0)
-    bf.tag:SetJustifyH("RIGHT")
-
-    -- zone du modèle 3D (repli : grosse icône)
-    local area = Card(bf)
-    area:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
-    area:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", 0, -4)
-    area:SetHeight(BF_MODEL_H)
-    bf.area = area
-    if area.SetClipsChildren then pcall(area.SetClipsChildren, area, true) end   -- garde-fou : rien ne déborde
-    local okM, model = pcall(CreateFrame, "PlayerModel", nil, area)
-    if okM and model and model.ClearModel then
-        model:SetPoint("TOPLEFT", 3, -3)
-        model:SetPoint("BOTTOMRIGHT", -3, 3)
-        -- fin d'animation : au repos, ou pose morte figée (Dead) après la mort
-        model:SetScript("OnAnimFinished", function(m) pcall(m.SetAnimation, m, bf.dying and ANIM.dead or ANIM.stand) end)
-        bf.model = model
-    end
-    bf.fallback = area:CreateTexture(nil, "ARTWORK")
-    bf.fallback:SetSize(96, 96)
-    bf.fallback:SetPoint("CENTER")
-    bf.fallback:SetTexCoord(TC1, TC2, TC1, TC2)
-    bf.fallback:Hide()
-    local hint = Text(area, 9, "muted")
-    hint:SetPoint("BOTTOM", 0, 5)
+    local sc = self.scene
+    if not sc then return nil end
+    local bf = CreateFrame("Frame", nil, sc)
+    bf:SetPoint("TOPLEFT", 3, -38)                  -- sous le nom du boss
+    bf:SetPoint("BOTTOMRIGHT", -3, 3)
+    bf:SetFrameLevel(sc:GetFrameLevel() + 14)
+    if bf.SetClipsChildren then pcall(bf.SetClipsChildren, bf, true) end
+    bf.layer = bf
+    bf.spots, bf.spotById, bf.pops = {}, {}, {}
+    for i = 1, SPOT_POOL do bf.spots[i] = NewBossSpot(bf) end
+    for i = 1, BF_POP_POOL do bf.pops[i] = NewFloat(bf) end
+    local hint = Text(bf, 10, "muted", "OUTLINE")
+    hint:SetPoint("BOTTOM", 0, 2)
     hint:SetJustifyH("CENTER")
     hint:SetText(L["Clique les points faibles !"])
 
-    -- couche des points faibles, au-dessus du modèle, + pool de points et de pops
-    local layer = CreateFrame("Frame", nil, area)
-    layer:SetPoint("TOPLEFT", 3, -3)
-    layer:SetPoint("BOTTOMRIGHT", -3, 3)
-    layer:SetFrameLevel(area:GetFrameLevel() + 20)
-    if layer.SetClipsChildren then pcall(layer.SetClipsChildren, layer, true) end
-    bf.layer = layer
-    bf.spots, bf.spotById = {}, {}
-    for i = 1, SPOT_POOL do bf.spots[i] = NewBossSpot(layer) end
-    bf.pops = {}
-    for i = 1, BF_POP_POOL do bf.pops[i] = NewFloat(layer) end
-
-    -- PV, chrono, ressource, incantation
-    local hp = Bar(bf, nil, 14, { 1.0, 0.36, 0.30 })
-    hp:SetPoint("TOPLEFT", area, "BOTTOMLEFT", 0, -6)
-    hp:SetPoint("RIGHT", bf, "RIGHT", -6, 0)
-    hp.text:SetFont(FONT, 10, "OUTLINE")
-    bf.hp = hp
-    local timer = Bar(bf, nil, 12, "gold")
-    timer:SetPoint("TOPLEFT", hp, "BOTTOMLEFT", 0, -4)
-    timer:SetPoint("RIGHT", bf, "RIGHT", -6, 0)
-    timer.text:SetFont(FONT, 9, "OUTLINE")
-    if self.timerBar then timer:SetScript("OnUpdate", self.timerBar:GetScript("OnUpdate")) end
-    bf.timer = timer
-    local res = Bar(bf, nil, 10, { 0.20, 0.45, 1.00 })
-    res:SetPoint("TOPLEFT", timer, "BOTTOMLEFT", 0, -4)
-    res:SetPoint("RIGHT", bf, "RIGHT", -6, 0)
-    res.text:SetFont(FONT, 8, "OUTLINE")
-    bf.res = res
-    local castRow = CreateFrame("Frame", nil, bf)
-    castRow:SetPoint("TOPLEFT", res, "BOTTOMLEFT", 0, -4)
-    castRow:SetPoint("RIGHT", bf, "RIGHT", -6, 0)
-    castRow:SetHeight(16)
-    local inner = CreateFrame("Frame", nil, castRow)
-    inner:SetAllPoints()
-    inner:Hide()
-    local cIcon = Icon(inner, 16)
-    cIcon:SetPoint("LEFT")
-    local cBar = Bar(inner, nil, 16, ORANGE)
-    cBar:SetPoint("LEFT", cIcon, "RIGHT", 3, 0)
-    cBar:SetPoint("RIGHT", inner, "RIGHT", -86, 0)
-    cBar.text:SetFont(FONT, 9, "OUTLINE")
-    local intr = Button(inner, 82, 16, L["Interrompre"], "danger")
-    intr:GetFontString():SetFont(BFONT, 10, "")
-    intr:SetPoint("RIGHT")
-    intr:SetScript("OnClick", function() ns.F:Interrupt() end)
-    local idle = Text(castRow, 9, "muted")
-    idle:SetPoint("LEFT", 2, 0)
-    idle:SetText(L["Aucune incantation en cours"])
-    castRow:SetScript("OnUpdate", function()
-        local cast = UI.castRow and UI.castRow.cast
-        if not cast then
-            if inner:IsShown() then inner:Hide(); idle:Show() end
-            return
-        end
-        if not inner:IsShown() then inner:Show(); idle:Hide() end
-        cIcon.tex:SetTexture(cast.icon or QUESTION)
-        local now = GetTime()
-        local start, stop = cast.start or now, cast.endTime or now
-        local total = stop - start
-        cBar:SetProgress(total > 0 and (now - start) / total or 1)
-        cBar.text:SetText((cast.name or L["Incantation"]) .. "  " .. Secs1(math.max(0, stop - now)))
-    end)
-
-    -- mort : animation puis fondu et fermeture
-    local die = bf:CreateAnimationGroup()
-    local da = die:CreateAnimation("Alpha")
-    da:SetFromAlpha(1)
-    da:SetToAlpha(0)
-    da:SetStartDelay(2.6)                            -- mort (~1 s) puis pose morte ~2 s avant le fondu
-    da:SetDuration(0.6)
-    local function EndDeath()
-        bf.dying = false                             -- avant Hide : OnHide ne doit rien refaire
-        bf:Hide()
-        bf:SetAlpha(1)
-        bf.curDef = nil
-        bf.fallback:SetDesaturated(false)
-        bf.fallback:SetVertexColor(1, 1, 1)
-        if bf.fallAg then bf.fallAg:Stop() end
-    end
-    die:SetScript("OnFinished", EndDeath)
-    bf.die = die
-    -- masquée en pleine mort (combat, Alt+Z) : OnFinished peut ne jamais venir ; sans cette remise à zéro,
-    -- `dying` resterait vrai et la fenêtre de boss ne se rouvrirait plus avant un /reload
-    bf:SetScript("OnHide", function()
-        if not bf.dying then return end
-        die:Stop()
-        EndDeath()
-    end)
-    -- repli icône : elle se grise et tombe en s'effaçant (animation de région, protégée)
-    local okF, fall = pcall(bf.fallback.CreateAnimationGroup, bf.fallback)
-    if okF and fall then
-        local tr = fall:CreateAnimation("Translation")
-        tr:SetOffset(0, -40)
-        tr:SetDuration(1.0)
-        tr:SetSmoothing("IN")
-        local fa2 = fall:CreateAnimation("Alpha")
-        fa2:SetFromAlpha(1)
-        fa2:SetToAlpha(0.25)
-        fa2:SetDuration(1.0)
-        if fall.SetToFinalAlpha then fall:SetToFinalAlpha(true) end
-        bf.fallAg = fall
-    end
-
-    -- rotation douce du modèle, durée de vie des points, resynchronisation avec Core
-    bf.t, bf.syncT = 0, 0
+    -- durée de vie et dérive des points, resynchronisation avec Core
+    bf.syncT = 0
     bf:SetScript("OnUpdate", function(s, dt)
-        dt = dt or 0
-        s.t = s.t + dt
-        if s.model and s.model:IsShown() and s.model.SetFacing and not s.dying then
-            pcall(s.model.SetFacing, s.model, math.sin(s.t * 0.6) * 0.35)
-        end
         local now = GetTime()
         for _, sp in ipairs(s.spots) do
             if sp.spot and sp:IsShown() then
@@ -4766,7 +4613,7 @@ function UI:BuildBossFrame()
                 end
             end
         end
-        s.syncT = s.syncT + dt
+        s.syncT = s.syncT + (dt or 0)
         if s.syncT >= 0.25 then
             s.syncT = 0
             local list = ns.F and ns.F.GetBossSpots and ns.F:GetBossSpots()
@@ -4778,9 +4625,19 @@ function UI:BuildBossFrame()
     return bf
 end
 
+-- boss montré dans la scène ; le modèle n'est rechargé que s'il change, et jamais pendant la mort du précédent
+function UI:SetSceneBoss(def, icon, name)
+    local sc = self.scene
+    if sc.dying then return end
+    self.bossName:SetText(name or L["Boss"])
+    if sc.curDef == (def or name) or not sc.stage:IsShown() then return end
+    sc.curDef = def or name
+    self:LoadBossModel(def, icon)
+end
+
 -- modèle 3D (V7) : chaque displayId (SetDisplayInfo, vérifié à 0,3 s), puis SetCreature(npcId) jusqu'à
 -- 3 essais à 0,6 s (le 1er appel lance souvent la mise en cache de la créature), sinon la grosse icône.
--- bf.modelInfo garde la méthode qui a marché et l'id de fichier (affichés par UI:DebugModel()).
+-- scene.modelInfo garde la méthode qui a marché et l'id de fichier (affichés par UI:DebugModel()).
 -- onDone(info) facultatif : appelé une fois le résultat connu.
 local DISPLAY_CHECK, NPC_RETRY, NPC_TRIES = 0.3, 0.6, 3
 
@@ -4792,17 +4649,17 @@ local function ModelFileID(m)
 end
 
 function UI:LoadBossModel(def, icon, onDone)
-    local bf = self.bossFrame
-    if not bf then return end
-    bf.loadToken = (bf.loadToken or 0) + 1
-    local token = bf.loadToken
-    bf.fallback:SetTexture(icon or QUESTION)
+    local sc = self.scene
+    if not sc then return end
+    sc.loadToken = (sc.loadToken or 0) + 1
+    local token = sc.loadToken
+    sc.fallback:SetTexture(icon or QUESTION)
     local info = { name = def and def.name, tried = {} }
-    bf.modelInfo = info
-    local m = bf.model
+    sc.modelInfo = info
+    local m = sc.model
     local function Fallback()
         if m then m:SetAlpha(0); m:Hide() end
-        bf.fallback:Show()
+        sc.fallback:Show()
         info.method, info.fileId = "icône (aucun modèle chargé)", nil   -- i18n: ignore (debug /ff debug model)
         if onDone then pcall(onDone, info) end
     end
@@ -4810,8 +4667,8 @@ function UI:LoadBossModel(def, icon, onDone)
     -- ANTI-FLASH : le modèle reste invisible (alpha 0) pendant tous les essais, l'icône sert d'attente ;
     -- il n'apparaît (en fondu) qu'une fois chargé ET cadré. Avant, il s'affichait avant le cadrage et à chaque
     -- réessai de SetCreature : la caméra pouvait se retrouver dans le modèle (auras de givre bleues de
-    -- Kel'Thuzad ou du roi-liche) et remplir toute la fenêtre de boss d'un aplat lumineux.
-    bf.fallback:Show()
+    -- Kel'Thuzad ou du roi-liche) et remplir toute la scène d'un aplat lumineux.
+    sc.fallback:Show()
     m:SetAlpha(0)
     m:Show()
     pcall(m.ClearModel, m)
@@ -4827,9 +4684,9 @@ function UI:LoadBossModel(def, icon, onDone)
         Frame3D()
         -- petit délai (le temps que la caméra se recale sur le modèle chargé), puis fondu d'apparition
         C_Timer.After(0.15, function()
-            if token ~= bf.loadToken then return end
+            if token ~= sc.loadToken then return end
             Frame3D()
-            bf.fallback:Hide()
+            sc.fallback:Hide()
             if UIFrameFadeIn then pcall(UIFrameFadeIn, m, 0.35, 0, 1) else m:SetAlpha(1) end
         end)
         if onDone then pcall(onDone, info) end
@@ -4847,7 +4704,7 @@ function UI:LoadBossModel(def, icon, onDone)
         info.tried[#info.tried + 1] = "npc " .. tostring(npcId) .. " #" .. n
         pcall(m.SetCreature, m, npcId)
         C_Timer.After(NPC_RETRY, function()
-            if token ~= bf.loadToken then return end
+            if token ~= sc.loadToken then return end
             local fid = ModelFileID(m)
             if fid then
                 Frame3D()
@@ -4866,7 +4723,7 @@ function UI:LoadBossModel(def, icon, onDone)
         info.tried[#info.tried + 1] = "display " .. tostring(id)
         pcall(m.SetDisplayInfo, m, id)
         C_Timer.After(DISPLAY_CHECK, function()
-            if token ~= bf.loadToken then return end
+            if token ~= sc.loadToken then return end
             local fid = ModelFileID(m)
             if fid then
                 Frame3D()
@@ -4904,18 +4761,18 @@ function UI:DebugModel()
             DEFAULT_CHAT_FRAME:AddMessage("  essais : " .. table.concat(info.tried, " → "))   -- i18n: ignore (debug /ff debug model)
         end
     end
-    local bf = self:BuildBossFrame()
-    if not bf then return Say("fenêtre de boss indisponible.") end   -- i18n: ignore (debug /ff debug model)
-    if bf.curDef == def and bf.modelInfo and bf.modelInfo.method then return Report(bf.modelInfo) end
+    local sc = self.scene
+    if not sc then return Say("fenêtre indisponible.") end   -- i18n: ignore (debug /ff debug model)
+    if sc.curDef == def and sc.modelInfo and sc.modelInfo.method then return Report(sc.modelInfo) end
     Say("chargement du modèle de " .. (def.name or "?") .. "…")   -- i18n: ignore (debug /ff debug model)
     local _, icon = Label("boss", def)
-    if not bf:IsShown() then bf.curDef = nil end      -- rechargé à la prochaine ouverture réelle
+    sc.curDef = self:IsShown() and def or nil         -- fenêtre fermée : rechargé à la prochaine ouverture
     self:LoadBossModel(def, icon, Report)
 end
 
 function UI:ShowBossSpot(spot)
     local bf = self.bossFrame
-    if not bf or not bf:IsShown() or bf.dying or not spot or spot.id == nil then return end
+    if not bf or not bf:IsShown() or not spot or spot.id == nil then return end
     if bf.spotById[spot.id] or (bf.consumed and bf.consumed[spot.id]) then return end
     if spot.expires and spot.expires <= GetTime() then return end
     local s
@@ -4990,7 +4847,7 @@ function UI:HitBossSpot(s)
     local x, y = s.curX or (spot.x or 0.5) * w, s.curY or -(spot.y or 0.5) * h   -- position visuelle actuelle
     local value, reason = nil, nil
     -- CLICK_CRIT est émis PENDANT F:HitBossSpot : on le signale pour que le callback ne fasse qu'enregistrer
-    -- le critique (pas de 2e pop « CRITIQUE ! » dans la fenêtre principale, pas de 2e animation d'avatar)
+    -- le critique (pas de 2e pop « CRITIQUE ! », pas de 2e animation d'avatar)
     self.spotHit, self.spotCrit = "boss", nil
     if ns.F.HitBossSpot then
         local ok, v, r = pcall(ns.F.HitBossSpot, ns.F, spot.id)
@@ -5008,7 +4865,8 @@ function UI:HitBossSpot(s)
             local col = (crit or s.golden) and { 1, 0.82, 0.15 } or ORANGE
             BossPop(bf, label, size, col, x, y)
         end
-        if bf.model and bf.model:IsShown() then pcall(bf.model.SetAnimation, bf.model, ANIM.wound) end
+        local m = self.scene.model
+        if m and m:IsShown() then pcall(m.SetAnimation, m, ANIM.wound) end
         self:AvatarAttack(crit and true or false)    -- une seule animation, plus marquée sur un critique
         self:ReleaseBossSpot(s, true)
         self:RequestRefresh()
@@ -5021,94 +4879,58 @@ function UI:HitBossSpot(s)
 end
 
 function UI:OpenBossFrame(e)
-    if not e then return end
-    local bf = self:BuildBossFrame()
-    if not bf or bf.combatHidden or bf.dying then return end
-    local def = e.def or (e.mythic and e.mythic.dungeon and e.mythic.dungeon.boss)
-    local name, icon = e.name, e.icon
-    if e.def then name, icon = Label("boss", e.def) end
-    if def and def.icon and not icon then icon = def.icon end
-    if bf.curDef ~= def or not bf:IsShown() then
-        bf.curDef = def
-        bf.consumed = {}
-        for _, sp in ipairs(bf.spots) do self:ReleaseBossSpot(sp, true) end
-        bf.icon.tex:SetTexture(icon or QUESTION)
-        bf.name:SetText(name or L["Boss"])
-        self:LoadBossModel(def, icon)
-    end
-    if not bf:IsShown() then
-        bf:SetAlpha(1)
-        bf:Show()
-        if ns.Sound and ns.Sound.Play then ns.Sound:Play("bossWindow") end
-        self:FightStart(false, e.trial)              -- boss de clé mythique : pas de BOSS_CHALLENGE, on compte d'ici
-    end
+    local bf = self.bossFrame
+    if not e or not bf or self.scene.dying or bf:IsShown() then return end
+    bf.consumed = {}
+    for _, sp in ipairs(bf.spots) do self:ReleaseBossSpot(sp, true) end
+    bf:Show()
+    if ns.Sound and ns.Sound.Play then ns.Sound:Play("bossWindow") end
+    self:FightStart(false, e.trial)                  -- boss de clé mythique : pas de BOSS_CHALLENGE, on compte d'ici
 end
 
 function UI:CloseBossFrame()
     local bf = self.bossFrame
-    if not bf or bf.dying or not bf:IsShown() then return end
+    if not bf or not bf:IsShown() then return end
     for _, sp in ipairs(bf.spots) do self:ReleaseBossSpot(sp, true) end
     bf:Hide()
-    bf.curDef = nil
 end
 
 function UI:BossFrameDeath()
-    local bf = self.bossFrame
-    if not bf or not bf:IsShown() or bf.dying then return end
-    bf.dying = true
-    for _, sp in ipairs(bf.spots) do self:ReleaseBossSpot(sp, true) end
-    local m = bf.model
+    local bf, sc = self.bossFrame, self.scene
+    if not bf or not bf:IsShown() then return end
+    self:CloseBossFrame()
+    if not self:IsShown() then return end
+    sc.dying = true
+    local m = sc.model
     if m and m:IsShown() then
         -- Death (1), puis pose morte Dead (6) gardée jusqu'au fondu (OnAnimFinished, + filet de sécurité)
         pcall(m.SetAnimation, m, ANIM.death)
         C_Timer.After(1.4, function()
-            if bf.dying and m:IsShown() then pcall(m.SetAnimation, m, ANIM.dead) end
+            if sc.dying and m:IsShown() then pcall(m.SetAnimation, m, ANIM.dead) end
         end)
     else
-        bf.fallback:SetDesaturated(true)
-        bf.fallback:SetVertexColor(0.6, 0.6, 0.6)
-        if bf.fallAg then bf.fallAg:Stop(); bf.fallAg:Play() end
+        sc.fallback:SetDesaturated(true)
+        sc.fallback:SetVertexColor(0.6, 0.6, 0.6)
     end
-    bf.hp:SetProgress(0)
-    bf.die:Stop()
-    bf.die:Play()
+    sc.die:Stop()
+    sc.die:Play()
+    -- filet : si OnFinished ne vient jamais, la scène ne reste pas bloquée sur un boss mort
+    local token = {}
+    sc.deathToken = token
+    C_Timer.After(4, function() if sc.deathToken == token then UI:EndBossDeath() end end)
 end
 
--- contenu de la fenêtre de boss (appelé par RefreshEnemy pendant un boss)
-function UI:RefreshBossFrame(e)
-    local bf = self.bossFrame
-    if not bf or not bf:IsShown() or bf.dying then return end
-    local maxHP = e.maxHP or 0
-    local hp = math.max(0, math.min(e.hp or maxHP, maxHP))
-    bf.hp:SetProgress(maxHP > 0 and hp / maxHP or 0)
-    bf.hp.text:SetText(Num(hp) .. " / " .. Num(maxHP))
-    bf.tag:SetText(e.mythic and L["MYTHIQUE +%s"]:format(tostring(e.mythic.key or "?")) or L["BOSS"])
-    local t = self.timerBar
-    if t and t.ends then
-        bf.timer.ends, bf.timer.total, bf.timer.marks = t.ends, t.total, t.marks
-        bf.timer:Show()
-    else
-        bf.timer.ends = nil
-        bf.timer:Hide()
-    end
-    -- ressource (même lecture que la barre principale)
-    local r = ns.F.GetResource and ns.F:GetResource()
-    if r and r.max and r.max > 0 then
-        bf.res:Show()
-        local now = GetTime()
-        local ex
-        if r.exhaustedUntil then ex = r.exhaustedUntil > now else ex = r.exhausted and true or false end
-        local col = ex and { 0.38, 0.10, 0.10 } or (r.color or { 0.2, 0.45, 1 })
-        bf.res:SetColorKey({ col[1] or col.r or 0.2, col[2] or col.g or 0.45, col[3] or col.b or 1 })
-        bf.res:SetProgress((r.cur or 0) / r.max)
-        if ex and r.exhaustedUntil then
-            bf.res.text:SetText(L["Épuisé %s"]:format(Secs1(r.exhaustedUntil - now)))
-        else
-            bf.res.text:SetText((r.name or "") .. "  " .. Num(math.floor(r.cur or 0)) .. " / " .. Num(r.max))
-        end
-    else
-        bf.res:Hide()
-    end
+-- fin de la mort : la scène est rendue au boss suivant
+function UI:EndBossDeath()
+    local sc = self.scene
+    if not sc or not sc.dying then return end
+    sc.dying, sc.deathToken, sc.curDef = false, nil, nil
+    sc.die:Stop()
+    sc.stage:SetAlpha(1)
+    if sc.model then sc.model:SetAlpha(0) end        -- pas de retour du mort le temps de charger le suivant
+    sc.fallback:SetDesaturated(false)
+    sc.fallback:SetVertexColor(1, 1, 1)
+    self:RequestRefresh()
 end
 
 function UI:Refresh()
@@ -5124,6 +4946,7 @@ function UI:Refresh()
     local s = "+" .. L["%s po/s"]:format(Num(Econ.GPS(db, gm, eff)))
     if gm > 1.0001 then s = s .. "  " .. hex(C.green) .. "×" .. Mult(gm) .. "|r" end
     self.gpsText:SetText(s)
+    self:LayoutHeader()
     self:RefreshPills(active)
     self:RefreshMountGlow(active)
     self:UpdateAutoLocks()
@@ -5131,9 +4954,7 @@ function UI:Refresh()
 
     -- clic
     local cv = Econ.ClickValue(db, cm, eff)
-    local bossMult = (Data.CLICK and Data.CLICK.bossMult or 1) * ((eff and eff.bossMult) or 1)
-    self.clickText:SetText("+" .. L["%s po"]:format(Num(cv)))
-    self.clickDmg:SetText(L["%s dégâts"]:format(Num(cv * bossMult)))
+    self.clickText:SetText(L["+%s po par clic"]:format(Num(cv)))
     self:RefreshResource()
 
     -- ennemi (mob ou boss, V3)
@@ -5141,6 +4962,7 @@ function UI:Refresh()
     self:SyncLive()
 
     -- onglet visible
+    self:MarkAdvice()
     local t = tabs[self.currentTab or "garrison"]
     if t and t.container and t.container:IsShown() and t.refresh then SafeCall(t.refresh, t.container) end
 
@@ -5160,16 +4982,23 @@ function UI:Refresh()
     local P = Data.PRESTIGE or {}
     local shards = db.shards or 0
     local avail = Econ.AvailableShards and Econ.AvailableShards(db) or shards
-    self.shardText:SetText(L["Éclats : %s%s|r  (+%d %%)"]:format(
-        hex(C.accent), Num(shards), math.floor(shards * (P.shardBonus or 0) * 100 + 0.5)))
-    self.prestigeText:SetText(L["%s à dépenser en talents  ·  Faveurs : %d"]:format(Num(avail), db.prestiges or 0))
+    local pct = math.floor(shards * (P.shardBonus or 0) * 100 + 0.5)
+    self.shardText:SetText(L["%s éclats, +%d %%"]:format(Num(shards), pct))
+    local tip = self.shardTip
+    tip.lines = {
+        L["Éclats des Titans"],
+        { L["Production +%d %%"]:format(pct), 1, 1, 1 },
+        { L["À dépenser en talents : %s"]:format(Num(avail)), avail > 0 and 0.3 or 0.7, avail > 0 and 0.85 or 0.7, avail > 0 and 0.54 or 0.7 },
+        { L["Faveurs reçues : %d"]:format(db.prestiges or 0), 0.7, 0.7, 0.7 },
+    }
+    if GameTooltip:IsOwned(tip) then Tooltip(tip, tip.lines) end
 
     local sc = db.settings.scale or 1
     if self.frame:GetScale() ~= sc then self.frame:SetScale(sc) end
 end
 
 ---------------------------------------------------------------------------
--- Messages dans la carte du boss
+-- Messages dans la scène
 ---------------------------------------------------------------------------
 local msgToken = 0
 function UI:FlashMessage(msg, color)
@@ -5180,12 +5009,10 @@ function UI:FlashMessage(msg, color)
     self.bossMsg:SetTextColor(unpack(color or C.gold))
     self.bossMsg:Show()
     self.zoneText:Hide()
-    self.zoneCount:Hide()
     C_Timer.After(3, function()
         if token ~= msgToken or not UI.bossMsg then return end
         UI.bossMsg:Hide()
         UI.zoneText:Show()
-        if not UI.inMythic then UI.zoneCount:Show() end
     end)
 end
 
@@ -5280,6 +5107,10 @@ if F and F.RegisterCallback then
         end
     end)
 
+    -- achat ou effet nouveau : l'achat conseillé est recalculé tout de suite
+    for _, name in ipairs({ "BUILDING_BOUGHT", "UPGRADE_BOUGHT", "PERSONAL_BOUGHT", "EFFECTS_CHANGED", "PRESTIGE", "ASCENDED", "RESET" }) do
+        F:RegisterCallback(name, function() UI.adviceAt = nil end)
+    end
     for _, name in ipairs({ "GOLD_CHANGED", "BUILDING_BOUGHT", "BONUS_CHANGED", "EFFECTS_CHANGED", "UPGRADE_BOUGHT",
         "TALENT_LEARNED", "TALENTS_RESET", "ITEM_SOLD", "PERSONAL_BOUGHT", "BUFF_START", "BUFF_END",
         "WEAKSPOT_SHOW", "WEAKSPOT_HIDE", "BOSS_CAST_START" }) do
@@ -5372,7 +5203,7 @@ if F and F.RegisterCallback then
         UI.buildingsMaxed, UI.prestigeDirty = false, true
         UI:RefreshNG()
         if UI.garrisonScroll then UI.garrisonScroll:SetVerticalScroll(0) end
-        StaticPopup_Hide("FLYANDFORGE_PRESTIGE")
+        UI:HideConfirm()
         if Shown() then UI:Refresh() end
     end)
     -- V3 : mobs, chrono du boss, zones
@@ -5585,7 +5416,7 @@ if F and F.RegisterCallback then
     end)
 
     F:RegisterCallback("BOSS_KILLED", function(def, reward, tier, trial, auto)
-        UI:BossFrameDeath()                          -- animation de mort puis fermeture de la fenêtre de boss
+        UI:BossFrameDeath()                          -- animation de mort puis le boss suivant
         local st = UI:FightStop()
         if auto then st = nil end                    -- garnison : pas les compteurs d'un combat précédent (clé mythique)
         trial = trial or (st and st.trial)
@@ -5615,7 +5446,7 @@ if F and F.RegisterCallback then
     end)
     F:RegisterCallback("PRESTIGE", function(gained, totalShards)
         UI.buildingsMaxed, UI.prestigeDirty = false, true   -- nouveau cycle : bâtiments à 0
-        StaticPopup_Hide("FLYANDFORGE_PRESTIGE")
+        UI:HideConfirm()
         -- V7 : nouveau cycle -> niveau NG+ affiché et annoncé
         local ng = UI:GetNGInfo()
         if ng.level > 0 then
@@ -5667,18 +5498,10 @@ ev:SetScript("OnEvent", function(_, event, unit)
             UI.frame:Hide()
             UI.combatHiding = false
         end
-        if db.settings.hideInCombat and UI.bossFrame and UI.bossFrame:IsShown() then
-            UI.bossFrame.combatHidden = true
-            UI.bossFrame:Hide()
-        end
     else
         if UI.reopenAfterCombat then
             UI.reopenAfterCombat = false
             UI.frame:Show()
-        end
-        if UI.bossFrame and UI.bossFrame.combatHidden then
-            UI.bossFrame.combatHidden = nil
-            UI:RequestRefresh()                      -- la fenêtre de boss se rouvre si le combat de boss dure encore
         end
     end
 end)

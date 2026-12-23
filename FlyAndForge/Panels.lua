@@ -213,6 +213,14 @@ P.EffectText = EffectText
 local ROW_H, OWNED_H, ROW_GAP, SHOP_ICON = 32, 22, 3, 24
 local shop = { rows = {}, ownedOpen = false }
 
+local function DurText(sec)
+    local K = Kit()
+    if K and K.Duration then return K.Duration(sec) end
+    if sec < 60 then return L["%d s"]:format(sec) end
+    if sec < 3600 then return L["%d min"]:format(floor(sec / 60 + 0.5)) end
+    return L["%d h %02d"]:format(floor(sec / 3600), floor(sec % 3600 / 60))
+end
+
 local function ShopRow(i)
     local row = shop.rows[i]
     if row then return row end
@@ -224,13 +232,13 @@ local function ShopRow(i)
     row.cost = K.Text(row, 11, "gold")
     row.cost:SetPoint("TOPRIGHT", -5, -4)
     row.cost:SetJustifyH("RIGHT")
-    row.state = K.Text(row, 9, "muted")
+    row.state = K.Text(row, 10, "muted")
     row.state:SetPoint("BOTTOMRIGHT", -5, 4)
     row.state:SetJustifyH("RIGHT")
     row.name = K.Text(row, 11, "text")
     row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 5, 0)
     row.name:SetPoint("RIGHT", row.cost, "LEFT", -4, 0)
-    row.desc = K.Text(row, 9, "muted")
+    row.desc = K.Text(row, 10, "muted")
     row.desc:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 5, 0)
     row.desc:SetPoint("RIGHT", row.state, "LEFT", -4, 0)
     row:SetScript("OnMouseUp", function(self, button)
@@ -285,13 +293,6 @@ end
 -- V7.4 : gain de production d'une amélioration (po/s) et rentabilité (s). Econ.UpgradeGain s'il existe,
 -- sinon calcul direct : GPS avec l'amélioration moins GPS sans (Econ.GPS recalcule les effets, sans cache).
 local GAIN_TYPES = { gps = true, building = true, synergy = true }
-local function DurText(sec)
-    local K = Kit()
-    if K and K.Duration then return K.Duration(sec) end
-    if sec < 60 then return L["%d s"]:format(sec) end
-    if sec < 3600 then return L["%d min"]:format(floor(sec / 60 + 0.5)) end
-    return L["%d h %02d"]:format(floor(sec / 3600), floor(sec % 3600 / 60))
-end
 local function UpgradeGain(db, def)
     local Econ = ns.Econ
     if not (Econ and def and GAIN_TYPES[EffType(def) or ""]) then return nil end
@@ -317,12 +318,12 @@ local function BuildShop(container)
     local content = shop.s.content
     shop.titles, shop.ownedHeaders, shop.openSec = {}, {}, {}
     for _, sec in ipairs(SECTIONS) do
-        local t = K.Text(content, 10, "muted")
+        local t = K.Text(content, 11, "muted")
         t:SetText(L[sec.label])
         shop.titles[sec.key] = t
         local hdr = K.Card(content)                      -- en-tête repliable des possédées (par section)
         hdr:EnableMouse(true)
-        hdr.text = K.Text(hdr, 10, "muted")
+        hdr.text = K.Text(hdr, 11, "muted")
         hdr.text:SetPoint("LEFT", 6, 0)
         hdr:SetScript("OnMouseUp", function()
             shop.openSec[sec.key] = not shop.openSec[sec.key]
@@ -330,7 +331,7 @@ local function BuildShop(container)
         end)
         shop.ownedHeaders[sec.key] = hdr
     end
-    shop.empty = K.Text(content, 10, "muted")
+    shop.empty = K.Text(content, 11, "muted")
     shop.empty:SetPoint("TOP", 0, -PAD * 2)
     shop.empty:SetText(L["Aucune amélioration pour l'instant."])
 end
@@ -510,10 +511,10 @@ local function BuildTalents(container)
         head.icon = K.Icon(head, 14)
         head.icon:SetPoint("LEFT", 3, 0)
         head.icon.tex:SetTexture(branch.icon)
-        head.points = K.Text(head, 10, "muted")
+        head.points = K.Text(head, 11, "muted")
         head.points:SetPoint("RIGHT", -4, 0)
         head.points:SetJustifyH("RIGHT")
-        head.text = K.Text(head, 10, "text")
+        head.text = K.Text(head, 11, "text")
         head.text:SetPoint("LEFT", head.icon, "RIGHT", 4, 0)
         head.text:SetPoint("RIGHT", head.points, "LEFT", -2, 0)
         head.text:SetText(branch.name)
@@ -638,7 +639,7 @@ end
 -- 3. Équipement (V4 bis) : 14 emplacements en grille (14×1 ou 7×2 selon la largeur),
 -- sets actifs (une ligne par set), bonus d'équipement, puis le sac. Tout dans le scroll.
 ---------------------------------------------------------------------------
-local SLOT, CELL, CELL_GAP, LINE_H = 28, 26, 4, 13
+local SLOT, CELL, CELL_GAP, LINE_H = 28, 26, 4, 14
 local gear = { slots = {}, cells = {}, setLines = {} }
 
 local function Equipped() local db = DB(); return db and db.equipped or {} end
@@ -712,12 +713,13 @@ local function BuildGear(container)
     end
     -- une ligne par set porté (réserve d'autant de lignes qu'il y a de sets)
     for i = 1, #((ns.Data and ns.Data.LOOT and ns.Data.LOOT.sets) or {}) do
-        local fs = K.Text(content, 10, "green")
+        local fs = K.Text(content, 11, "green")
         fs:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
         gear.setLines[i] = fs
     end
-    gear.summary = K.Text(content, 10, "green")
+    gear.summary = K.Text(content, 11, "green")
     gear.summary:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
+    gear.summary:SetWordWrap(true)                   -- une dizaine de bonus : plusieurs lignes
     gear.sellJunk = K.Button(content, 104, 18, L["Vendre les verts"], "normal")
     gear.sellJunk:SetScript("OnClick", function()
         if not (ns.F and ns.F.SellJunk) then return end
@@ -728,7 +730,7 @@ local function BuildGear(container)
         end
         P:RefreshGear()
     end)
-    gear.bagTitle = K.Text(content, 10, "muted")
+    gear.bagTitle = K.Text(content, 11, "muted")
     gear.bagTitle:SetPoint("RIGHT", gear.sellJunk, "LEFT", -4, 0)
 end
 
@@ -795,8 +797,9 @@ function P:RefreshGear()
     Color(gear.bagTitle, "muted")
 
     local cols = max(1, floor((w - PAD * 2 + CELL_GAP) / (CELL + CELL_GAP)))
-    -- mise en page refaite seulement si la largeur, le nombre de colonnes ou de sets change
-    local sig = format("%d:%d:%d", slotCols, cols, #shown)
+    -- mise en page refaite seulement si la largeur, le nombre de colonnes, de sets ou de lignes de bonus change
+    local sumH = max(LINE_H, math.ceil(gear.summary:GetStringHeight() or 0))
+    local sig = format("%d:%d:%d:%d", slotCols, cols, #shown, sumH)
     local relayout = changed or sig ~= gear.sig
     gear.sig = sig
 
@@ -819,7 +822,7 @@ function P:RefreshGear()
         end
     end
     if relayout then PlaceAt(gear.summary, y) end
-    y = y + LINE_H + 4
+    y = y + sumH + 4
     if relayout then
         gear.sellJunk:ClearAllPoints()
         gear.sellJunk:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -y)
@@ -949,9 +952,9 @@ local para = { cards = {} }
 
 function P.BuildParagon(content)
     local K = Kit()
-    para.title = K.Text(content, 10, "muted")
+    para.title = K.Text(content, 11, "muted")
     para.title:SetText(L["PARANGON"])
-    para.lock = K.Text(content, 10, "muted")
+    para.lock = K.Text(content, 11, "muted")
     para.lock:SetText(L["Termine l'arbre pour débloquer le Parangon (rangs infinis)."])
     for i, def in ipairs((ns.Data and ns.Data.PARAGON) or {}) do
         local card = K.Card(content)
@@ -961,10 +964,10 @@ function P.BuildParagon(content)
         card.icon = K.Icon(card, PARA_H - 6)
         card.icon:SetPoint("LEFT", 3, 0)
         card.icon.tex:SetTexture(def.icon)
-        card.top = K.Text(card, 10, "text")
+        card.top = K.Text(card, 11, "text")
         card.top:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 4, 0)
         card.top:SetPoint("RIGHT", card, "RIGHT", -3, 0)
-        card.bottom = K.Text(card, 9, "green")
+        card.bottom = K.Text(card, 10, "green")
         card.bottom:SetPoint("BOTTOMLEFT", card.icon, "BOTTOMRIGHT", 4, 0)
         card.bottom:SetPoint("RIGHT", card, "RIGHT", -3, 0)
         card:SetScript("OnMouseUp", function(self, button)
@@ -1043,7 +1046,7 @@ local function BuildTree(t, content, branches, defs, rankOf, onClick, onTip)
         local head = K.Card(content)
         head:SetHeight(BRANCH_H)
         head.icon = K.Icon(head, 14); head.icon:SetPoint("LEFT", 3, 0); head.icon.tex:SetTexture(branch.icon)
-        head.text = K.Text(head, 10, "text"); head.text:SetPoint("LEFT", head.icon, "RIGHT", 4, 0)
+        head.text = K.Text(head, 11, "text"); head.text:SetPoint("LEFT", head.icon, "RIGHT", 4, 0)
         head.text:SetPoint("RIGHT", head, "RIGHT", -3, 0); head.text:SetText(branch.name)
         head.branch = branch.id
         t.heads[b] = head
@@ -1108,29 +1111,19 @@ end
 -- 5.3 Onglet Ascension
 local asc = { tree = {} }
 
-local function EnsureAscendPopups()
-    if not StaticPopupDialogs or StaticPopupDialogs.FLYANDFORGE_ASCEND1 then return end
-    StaticPopupDialogs.FLYANDFORGE_ASCEND1 = {
-        text = "Ascension : tu gagneras %s.\n\nTu perdras : talents, éclats et parangon (en plus du prestige habituel).",
-        button1 = "Continuer", button2 = "Annuler", timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-        OnAccept = function()   -- textes traduits posés juste avant StaticPopup_Show
-            local d2 = StaticPopupDialogs.FLYANDFORGE_ASCEND2
-            d2.text = L["Vraiment ? Cette Ascension ne peut pas être annulée."]
-            d2.button1, d2.button2 = L["Ascension !"], L["Annuler"]
-            if StaticPopup_Show then StaticPopup_Show("FLYANDFORGE_ASCEND2") end
-        end,
-    }
-    StaticPopupDialogs.FLYANDFORGE_ASCEND2 = {
-        text = "Vraiment ? Cette Ascension ne peut pas être annulée.",
-        button1 = "Ascension !", button2 = "Annuler", timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-        OnAccept = function()
+-- deux confirmations, dans la fenêtre : l'Ascension ne s'annule pas
+local function ConfirmAscend(n)
+    local Confirm = Kit().Confirm
+    Confirm(L["Ascension : tu gagneras %s.\n\nTu perdras : talents, éclats et parangon (en plus du prestige habituel)."]:format(
+        format("%d %s", n, Plural(n, "relique"))), L["Continuer"], function()
+        Confirm(L["Vraiment ? Cette Ascension ne peut pas être annulée."], L["Ascension !"], function()
             local gained = Call(ns.F, "Ascend", ns.F)
             if gained and gained > 0 then
                 Toast(L["Ascension ! +%d %s"]:format(gained, Plural(gained, "relique")), "Interface\\Icons\\Spell_Holy_SurgeOfLight", C("gold"))
             end
             P:RefreshAscension()
-        end,
-    }
+        end)
+    end)
 end
 
 local function RelicTip(self)
@@ -1161,23 +1154,16 @@ local function BuildAscension(container)
         local db = DB()
         local ok, why = Call(ns.Econ, "CanAscend", db)
         if not ok then return Toast(why or L["Ascension impossible pour l'instant."], nil, C("red")) end
-        EnsureAscendPopups()
-        local n = Call(ns.Econ, "AscensionRelics", db, Eff()) or 0
-        local d1 = StaticPopupDialogs and StaticPopupDialogs.FLYANDFORGE_ASCEND1
-        if d1 then   -- textes traduits posés juste avant StaticPopup_Show
-            d1.text = L["Ascension : tu gagneras %s.\n\nTu perdras : talents, éclats et parangon (en plus du prestige habituel)."]
-            d1.button1, d1.button2 = L["Continuer"], L["Annuler"]
-        end
-        if StaticPopup_Show then
-            StaticPopup_Show("FLYANDFORGE_ASCEND1", format("%d %s", n, Plural(n, "relique")))
-        end
+        ConfirmAscend(Call(ns.Econ, "AscensionRelics", db, Eff()) or 0)
     end)
-    asc.preview = K.Text(content, 10, "text")
+    asc.preview = K.Text(content, 11, "text")
     asc.preview:SetPoint("TOPLEFT", asc.button, "TOPRIGHT", 6, -1)
     asc.preview:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-    asc.preview2 = K.Text(content, 9, "muted")
+    asc.preview2 = K.Text(content, 10, "muted")
     asc.preview2:SetPoint("TOPLEFT", asc.preview, "BOTTOMLEFT", 0, -2)
     asc.preview2:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
+    asc.preview2:SetWordWrap(true)
+    if asc.preview2.SetMaxLines then asc.preview2:SetMaxLines(3) end
     BuildTree(asc.tree, content, ns.Data and ns.Data.RELIC_BRANCHES, ns.Data and ns.Data.RELICS,
         nil,
         function(node)
@@ -1194,7 +1180,7 @@ function P:RefreshAscension()
     local w, changed = Sync(asc.s)
     if changed or not asc.laidOut then
         asc.laidOut = true
-        SetContentHeight(asc.s, LayoutTree(asc.tree, asc.s.content, w, PAD + 50))
+        SetContentHeight(asc.s, LayoutTree(asc.tree, asc.s.content, w, PAD + 72))
     end
     local total, spent = db.relics or 0, db.relicsSpent or 0
     asc.relics:SetText(L["Reliques des Titans : %d %s / %d   ·   Ascensions : %d"]:format(
@@ -1260,21 +1246,21 @@ local function BuildMythic(container)
         end
         P:RefreshMythic()
     end)
-    myth.progress = K.Text(content, 10, "text")
+    myth.progress = K.Text(content, 11, "text")
     myth.progress:SetPoint("LEFT", myth.button, "RIGHT", 6, 0)
     myth.progress:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-    myth.affixTitle = K.Text(content, 10, "muted")
+    myth.affixTitle = K.Text(content, 11, "muted")
     myth.affixTitle:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -(PAD + 46))
-    myth.affixNames = K.Text(content, 10, "text")
+    myth.affixNames = K.Text(content, 11, "text")
     myth.affixNames:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -(PAD + 88))
     myth.affixNames:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-    myth.reward = K.Text(content, 10, "green")
+    myth.reward = K.Text(content, 11, "green")
     myth.reward:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -(PAD + 104))
     myth.reward:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-    myth.rules = K.Text(content, 9, "muted")
+    myth.rules = K.Text(content, 10, "muted")
     myth.rules:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -(PAD + 118))
     myth.rules:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-    myth.rules2 = K.Text(content, 9, "muted")
+    myth.rules2 = K.Text(content, 10, "muted")
     myth.rules2:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -(PAD + 130))
     myth.rules2:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
     for i = 1, 4 do   -- au plus 4 affixes (MYTHIC.affixAt)
@@ -1435,14 +1421,14 @@ end
 
 local function BuildCollection(container)
     local K = Kit()
-    col.total = K.Text(container, 10, "gold")
+    col.total = K.Text(container, 11, "gold")
     col.total:SetPoint("TOPLEFT", PAD, -PAD)
     col.total:SetPoint("RIGHT", container, "RIGHT", -PAD, 0)
     col.s = MakeScroll(container, HEAD_H, function() P:RefreshCollection() end)
     local content = col.s.content
     for si, sec in ipairs(KINDS) do
         local section = { def = sec, icons = {} }
-        section.title = K.Text(content, 10, "muted")
+        section.title = K.Text(content, 11, "muted")
         section.title:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
         for i, def in ipairs((ns.Data and ns.Data.COLLECTIONS and ns.Data.COLLECTIONS[sec.key]) or {}) do
             local icon = K.Icon(content, COL_ICON)
