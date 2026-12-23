@@ -692,14 +692,41 @@ end
 -- demandaient 55 s de chrono, donc aucun boss n'était jamais gagnable). Les combats joués gardent le plancher.
 Econ.AUTO_WIN_MARGIN = 1.2
 Econ.AUTO_WIN_HIT_RATIO = 0.5
-function Econ.CanAutoWinBoss(db, mult, eff)
+-- 0.9 : le détail du calcul est rendu par AutoWinCheck (« pourquoi je suis bloqué ») ; c'est LA formule,
+-- CanAutoWinBoss n'en lit que le verdict.
+-- -> gagnable, dégâts de la garnison sur tout le chrono, dégâts nécessaires
+function Econ.AutoWinCheck(db, mult, eff)
     eff = E(db, eff)
     local S = D().BOSS_SPOTS or EMPTY
     local interval = (num(S.intervalMin, 0.45) + num(S.intervalMax, 0.9)) / 2
     if interval <= 0 then interval = 0.675 end
     local spots = Econ.BossTimer(db, eff) / interval
     local dmg = Econ.BossSpotDamage(db, mult, eff) * spots * Econ.AUTO_WIN_HIT_RATIO
-    return dmg >= Econ.BossHP(ZoneOf(db), Econ.NGLevel(db)) * Econ.AUTO_WIN_MARGIN
+    local need = Econ.BossHP(ZoneOf(db), Econ.NGLevel(db)) * Econ.AUTO_WIN_MARGIN
+    return dmg >= need, dmg, need
+end
+
+function Econ.CanAutoWinBoss(db, mult, eff)
+    return (Econ.AutoWinCheck(db, mult, eff))
+end
+
+-- 0.9 : le JOUEUR a-t-il de bonnes chances de battre ce boss ? Estimation d'affichage seulement (conseil,
+-- bouton minimap) : ne décide jamais d'un combat. Points touchés = 70 % des apparitions (journal réel : 9 sur 10),
+-- limités par la ressource ; critiques et points dorés en moyenne. Comparé aux PV du combat joué (plancher compris).
+Econ.PLAYER_HIT_RATIO = 0.7
+function Econ.PlayerCanBeatBoss(db, mult, eff)
+    eff = E(db, eff)
+    local S = D().BOSS_SPOTS or EMPTY
+    local timer = Econ.BossTimer(db, eff)
+    local interval = (num(S.intervalMin, 0.45) + num(S.intervalMax, 0.9)) / 2
+    if interval <= 0 then interval = 0.675 end
+    local hits = timer / interval * Econ.PLAYER_HIT_RATIO
+    local max, regen, cost = Econ.ResourceStats(db, eff)
+    if S.costsResource ~= false and cost > 0 then hits = min(hits, (max + regen * timer) / cost) end
+    local chance = min(1, math.max(0, num(eff.critChance, 0)))
+    local crit = 1 + chance * (math.max(1, num(eff.critMult, 2)) - 1)
+    local golden = 1 + num(S.goldenChance, 0.10) * (num(S.goldenMult, 3) - 1)
+    return Econ.BossSpotDamage(db, mult, eff) * hits * crit * golden >= Econ.BossFightHP(db, mult, eff)
 end
 
 -- V7.2 : plancher de PV d'un boss = BOSS_SPOTS.minHits × dégâts d'un point (non critique, non doré)
@@ -1617,6 +1644,96 @@ function Econ.BestBuilding(db, eff)
         end
     end
     return bestId, bestCost
+end
+
+-- Conseils (0.9) -----------------------------------------------------------
+-- BestBuilding répond « quel est le prochain exemplaire le plus rentable » (achat auto) : en partie avancée c'est
+-- toujours un petit bâtiment à +0,1 %. Ici : que rapporterait l'OR EN POCHE, dépensé d'un seul type d'achat ?
+-- Ne modifie jamais db (les essais se font sur une copie superficielle).
+local function With(db, key, value) return setmetatable({ [key] = value }, { __index = db }) end
+
+local function CopyWith(t, id, value)
+    local out = {}
+    for k, v in pairs(t or EMPTY) do out[k] = v end
+    if id ~= nil then out[id] = value end
+    return out
+end
+
+-- nombre d'exemplaires achetables avec `gold`, et leur coût
+local function BulkFor(def, have, room, gold)
+    local n, total = 0, 0
+    while n < room do
+        local cost = floor(def.baseCost * def.growth ^ (have + n))
+        if cost <= 0 or total + cost > gold then break end
+        n, total = n + 1, total + cost
+    end
+    return n, total
+end
+
+-- dégâts de la garnison sur tout le chrono : la valeur même de AutoWinCheck (chrono et points faibles compris)
+local function GarrisonDamage(db, mult, eff)
+    local _, dmg = Econ.AutoWinCheck(db, mult, eff)
+    return dmg
+end
+
+-- metric "gps" (production) ou "boss" (dégâts de la garnison contre le boss)
+-- -> { kind = "building" | "personal" | "upgrades", id (nil si plusieurs améliorations), n, cost, mult } | nil
+--    mult = valeur après l'achat / valeur actuelle (> 1 ; math.huge s'il n'y a encore aucune production)
+function Econ.BestSpend(db, eff, metric)
+    eff = E(db, eff)
+    local gold = num(db.gold, 0)
+    local value = metric == "boss" and GarrisonDamage or Econ.GPS
+    local base = value(db, 1, eff)
+    if gold <= 0 then return nil end
+    local best
+    local function Try(kind, id, n, cost, after)
+        local m = base > 0 and after / base or (after > 0 and huge or 1)
+        if m > 1 and (not best or m > best.mult) then best = { kind = kind, id = id, n = n, cost = cost, mult = m } end
+    end
+
+    local cap = Econ.BuildingCap(db, eff)
+    for _, def in ipairs(list("BUILDINGS")) do
+        local have = owned(db, def.id)
+        local n, cost = BulkFor(def, have, cap - have, gold)
+        if n > 0 then
+            Try("building", def.id, n, cost, value(With(db, "buildings", CopyWith(db.buildings, def.id, have + n)), 1, eff))
+        end
+    end
+
+    -- améliorations de boutique débloquées et abordables : les moins chères d'abord, jugées ensemble (un seul calcul d'effets)
+    local avail = {}
+    for _, def in ipairs(list("UPGRADES")) do
+        if num(def.cost, 0) <= gold and Econ.UpgradeState(db, def.id) == "available" then avail[#avail + 1] = def end
+    end
+    if #avail > 0 then
+        table.sort(avail, function(a, b)
+            if num(a.cost, 0) ~= num(b.cost, 0) then return num(a.cost, 0) < num(b.cost, 0) end
+            return a.id < b.id
+        end)
+        local ups, n, cost = CopyWith(db.upgrades), 0, 0
+        for _, def in ipairs(avail) do
+            if cost + num(def.cost, 0) > gold then break end
+            cost, n, ups[def.id] = cost + num(def.cost, 0), n + 1, true
+        end
+        local db2 = With(db, "upgrades", ups)
+        Try("upgrades", n == 1 and avail[1].id or nil, n, cost, value(db2, 1, Econ.Effects(db2)))
+    end
+
+    -- « Personnage » : seulement ce qui joue sur ces dégâts
+    if metric == "boss" then
+        for _, def in ipairs(list("PERSONAL")) do
+            local t = def.effect and def.effect.type
+            if t == "clickGps" or t == "click" or t == "weak" or t == "boss" then
+                local have = Econ.PersonalLevel(db, def.id)
+                local n, cost = BulkFor(def, have, num(def.maxLevel, huge) - have, gold)
+                if n > 0 then
+                    local db2 = With(db, "personal", CopyWith(db.personal, def.id, have + n))
+                    Try("personal", def.id, n, cost, value(db2, 1, Econ.Effects(db2)))
+                end
+            end
+        end
+    end
+    return best
 end
 
 ---------------------------------------------------------------------------

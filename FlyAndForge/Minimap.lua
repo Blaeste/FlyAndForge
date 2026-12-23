@@ -14,6 +14,83 @@ local function Position(b)
     b:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
 end
 
+---------------------------------------------------------------------------
+-- 0.9 : « À faire » et lueur du bouton
+---------------------------------------------------------------------------
+local SIGNAL_EVERY = 5      -- s entre deux calculs (jamais en combat)
+local MAX_LINES = 3
+local todo, todoAt = {}, nil
+-- ce que le joueur a déjà vu (fenêtre refermée sans le faire) : la lueur ne revient que s'il y a du nouveau.
+-- En mémoire seulement : elle est rappelée une fois par session.
+local seen = {}
+
+local function InCombat() return InCombatLockdown and InCombatLockdown() and true or false end
+
+local function Compute(duringFight)
+    todo, todoAt = ns.F.GetTodo and ns.F:GetTodo(duringFight) or {}, GetTime()
+end
+
+local function IsNew(item)
+    local s = seen[item.key]
+    if not s then return true end
+    return item.kind == "buy" and item.gold >= 2 * s       -- achat déjà vu : de nouveau signalé quand l'or a doublé
+end
+
+function MM:RefreshSignal()
+    local b, db = self.button, DB()
+    if not b or not db or InCombat() then return end
+    local on = false
+    if db.settings.minimapSignal ~= false and b:IsShown() and not (ns.UI.IsShown and ns.UI:IsShown()) then
+        Compute()
+        for _, item in ipairs(todo) do
+            if IsNew(item) then on = true break end
+        end
+    end
+    b.signal:SetShown(on)
+end
+
+-- fenêtre ouverte : la lueur s'éteint ; refermée : ce qui restait à faire est considéré comme vu
+function MM:WindowOpened()
+    if self.button then self.button.signal:Hide() end
+end
+
+function MM:WindowClosed()
+    if not DB() then return end
+    Compute(true)
+    wipe(seen)
+    for _, item in ipairs(todo) do seen[item.key] = item.gold or true end
+    -- boss de la zone : vu dans tous les cas (clé mythique, combat d'essai ou bonus passager au moment de fermer)
+    local db = DB()
+    if db.mobKills >= (ns.Data.ZONE_SIZE or 100) then seen["boss:" .. db.zone] = true end
+    if self.button then self.button.signal:Hide() end
+end
+
+local function TodoText(item)
+    if item.kind == "boss" then return L["Combattre le boss de la zone %d"]:format(item.zone) end
+    if item.kind == "prestige" then return L["Implorer la Faveur des Titans : +%s éclats"]:format(ns.UI.Num(item.shards)) end
+    local what = ns.UI:SpendText(item.spend)
+    if item.spend.mult == math.huge then return L["Acheter %s"]:format(what) end
+    return L["Acheter %s : production ×%s"]:format(what, ns.UI:GainText(item.spend.mult))
+end
+
+local function AddTodo()
+    if not InCombat() and (not todoAt or GetTime() - todoAt >= SIGNAL_EVERY) then Compute() end
+    if #todo > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L["À faire"], 1, 0.82, 0.35)
+        for i = 1, math.min(#todo, MAX_LINES) do GameTooltip:AddLine("- " .. TodoText(todo[i]), 1, 1, 1) end
+    end
+    local block = not InCombat() and ns.F.GetBlockInfo and ns.F:GetBlockInfo()
+    if block then
+        local Num = ns.UI.Num
+        GameTooltip:AddLine(L["Garnison bloquée : %s dégâts sur %s (%d %%)"]:format(Num(block.have), Num(block.need), block.pct), 1, 0.6, 0.15)
+        if block.spend then
+            GameTooltip:AddLine(L["Pour avancer : %s (dégâts ×%s)"]:format(
+                ns.UI:SpendText(block.spend), ns.UI:GainText(block.spend.mult)), 0.7, 0.7, 0.7)
+        end
+    end
+end
+
 local function Tooltip(owner)
     local db = DB()
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
@@ -41,6 +118,7 @@ local function Tooltip(owner)
         else
             GameTooltip:AddDoubleLine(L["Bonus"], L["aucun"], 0.7, 0.7, 0.7, 0.56, 0.58, 0.66)
         end
+        AddTodo()
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(L["Clic gauche : ouvrir / fermer"], 1, 1, 1)
@@ -68,6 +146,20 @@ function MM:Create()
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
     border:SetSize(53, 53)
     border:SetPoint("TOPLEFT")
+
+    -- lueur « à faire » : cadre enfant sans souris, il suit donc le bouton partout (glissé, MiniDock) ; MiniDock
+    -- masque les textures larges posées sur le bouton lui-même, pas celles d'un cadre enfant. Fixe : aucune animation.
+    local signal = CreateFrame("Frame", nil, b)
+    signal:SetAllPoints(b)
+    signal:EnableMouse(false)
+    local glow = signal:CreateTexture(nil, "OVERLAY")
+    glow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    glow:SetAllPoints()
+    glow:SetBlendMode("ADD")
+    glow:SetDesaturated(true)
+    glow:SetVertexColor(1, 0.82, 0.25)
+    signal:Hide()
+    b.signal = signal
 
     b:SetScript("OnClick", function() ns.UI:Toggle() end)
 
@@ -121,6 +213,7 @@ function MM:Update()
     else
         self.button:Hide()
     end
+    self:RefreshSignal()
 end
 
 -- Compartiment d'addons (## AddonCompartmentFunc dans le .toc)
@@ -129,5 +222,13 @@ function FlyAndForge_OnCompartmentClick()
 end
 
 if ns.F and ns.F.RegisterCallback then
-    ns.F:RegisterCallback("READY", function() MM:Update() end)
+    ns.F:RegisterCallback("READY", function()
+        MM:Update()
+        if not MM.ticker and C_Timer and C_Timer.NewTicker then
+            MM.ticker = C_Timer.NewTicker(SIGNAL_EVERY, function() MM:RefreshSignal() end)
+        end
+    end)
+    ns.F:RegisterCallback("WINDOW_OPENED", function() MM:WindowOpened() end)
+    ns.F:RegisterCallback("WINDOW_CLOSED", function() MM:WindowClosed() end)
+    ns.F:RegisterCallback("RESET", function() wipe(seen); todoAt = nil; MM:RefreshSignal() end)
 end

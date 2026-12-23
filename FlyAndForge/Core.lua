@@ -52,6 +52,15 @@ end
 ---------------------------------------------------------------------------
 -- Base de données : défauts posés un à un (une vieille sauvegarde ne casse jamais)
 ---------------------------------------------------------------------------
+-- 0.9 : repère de fermeture complet (F:NoteWindowClosed) ?
+local function ValidClose(c)
+    if type(c) ~= "table" then return false end
+    for _, k in ipairs({ "t", "life", "offline", "bosses", "zone", "cycles" }) do
+        if type(c[k]) ~= "number" then return false end
+    end
+    return true
+end
+
 local function ApplyDefaults(db)
     if db.version == nil then db.version = 1 end
     if db.gold == nil then db.gold = 0 end
@@ -162,6 +171,9 @@ local function ApplyDefaults(db)
     if s.rareSound == nil then s.rareSound = true end
     if s.autoBoss == nil then s.autoBoss = true end
     if s.autoBuy == nil then s.autoBuy = true end
+    if s.minimapSignal == nil then s.minimapSignal = true end   -- 0.9 : lueur du bouton minimap
+    -- db.lastClose (0.9) : repère de la dernière fermeture de la fenêtre ; nil = pas de repère, pas de défaut
+    if db.lastClose ~= nil and not ValidClose(db.lastClose) then db.lastClose = nil end
     if s.lang == nil then s.lang = "auto" end   -- V8 : "auto" | "fr" | "en" (appliqué au /reload)
 
     -- migration V1 -> V2 : les boss tués de la V1 comptent pour les hauts faits et déblocages
@@ -782,6 +794,9 @@ function F:HardReset()
     self:InvalidateEffects()
     self:Fire("RESET")
     self:Fire("GOLD_CHANGED", db.gold)
+    -- 0.9 : fenêtre fermée (pas seulement cachée par un combat) : le résumé repart d'ici
+    local UI = ns.UI
+    if not (UI and UI.IsShown and (UI:IsShown() or UI.reopenAfterCombat)) then self:NoteWindowClosed() end
 end
 
 -- V8 : langue choisie ("auto" | "fr" | "en"), enregistrée dans db.settings.lang, appliquée au /reload.
@@ -1289,6 +1304,122 @@ function F:GetPrestigeInfo()
 end
 
 ---------------------------------------------------------------------------
+-- 0.9 : conseils (« À faire » du bouton minimap, « pourquoi je suis bloqué »)
+---------------------------------------------------------------------------
+-- Un achat n'est « utile » que si l'or en poche, dépensé d'un coup, augmente la production d'au moins 25 %
+-- ET vaut au moins 30 min de production : un petit bâtiment toujours abordable n'allume donc rien.
+local TODO_BUY_GAIN, TODO_BUY_SECONDS = 1.25, 1800
+local TODO_PRESTIGE_GAIN = 1.25     -- la Faveur doit multiplier le bonus permanent des éclats par 1,25 au moins
+
+-- boss prêt (100 mobs) mais pas en cours, hors clé mythique
+local function BossWaiting(db)
+    return db.fighting == "mob" and db.mobKills >= ZoneSize() and not InMythic() and not TrialActive()
+end
+
+-- chances du joueur sans les bonus passagers (monture, file...) : le conseil ne change pas à chaque trajet
+local function PlayerCanBeat(db, eff) return ns.Econ.PlayerCanBeatBoss(db, 1, eff) end
+
+-- La garnison est-elle arrêtée par le boss de la zone ? Même calcul que TryAutoBoss (Econ.AutoWinCheck).
+-- -> nil | { zone, def, have, need, pct, player, spend = Econ.BestSpend | nil, enough, nextId, nextCost }
+local blockCache, blockAt
+function F:GetBlockInfo()
+    local db = self.db
+    if not db or not ns.Econ or not BossWaiting(db) then return nil end
+    local now = GetTime()
+    if blockCache and now >= blockAt and now - blockAt < 1 and blockCache.zone == db.zone then return blockCache end   -- 1 s : la fenêtre se redessine 4 fois par seconde
+    local eff = self:GetEffects()
+    local ok, have, need = ns.Econ.AutoWinCheck(db, (self:GetMults()), eff)
+    if ok then blockCache = nil return nil end
+    local spend = ns.Econ.BestSpend(db, eff, "boss")
+    if spend and spend.mult < 1.01 then spend = nil end        -- moins de 1 % : ce n'est pas un conseil
+    local info = {
+        zone = db.zone, def = (ns.Econ.CurrentBoss(db)), have = have, need = need,
+        pct = math.floor(100 * have / need), player = PlayerCanBeat(db, eff), spend = spend,
+        enough = spend ~= nil and have * spend.mult >= need,
+    }
+    if not spend then
+        local id, cost = ns.Econ.BestBuilding(db, eff)
+        if id and cost > db.gold then info.nextId, info.nextCost = id, cost end   -- pour quoi économiser
+    end
+    blockCache, blockAt = info, now
+    return info
+end
+
+-- -> liste (la plus utile d'abord) de { key, kind = "boss" | "buy" | "prestige", ... }
+-- duringFight : compte aussi le boss de zone en cours de combat (à la fermeture : le joueur l'a sous les yeux)
+function F:GetTodo(duringFight)
+    local db = self.db
+    local out = {}
+    if not db or not ns.Econ then return out end
+    local Econ, eff = ns.Econ, self:GetEffects()
+    local waiting = BossWaiting(db)
+        or (duringFight and db.fighting == "boss" and not InMythic() and not TrialActive())
+    local garrison = waiting and Econ.CanAutoWinBoss(db, (self:GetMults()), eff)
+    local player = waiting and (garrison or PlayerCanBeat(db, eff))
+    -- boss que la garnison ne battra pas (trop fort, ou boss automatique coupé) et que le joueur peut battre
+    if player and (not garrison or not db.settings.autoBoss) then
+        out[#out + 1] = { key = "boss:" .. db.zone, kind = "boss", zone = db.zone }
+    end
+    if db.gold > 0 and db.gold >= TODO_BUY_SECONDS * Econ.GPS(db, 1, eff) then
+        local spend = Econ.BestSpend(db, eff, "gps")
+        if spend and spend.mult >= TODO_BUY_GAIN then
+            out[#out + 1] = { key = "buy", kind = "buy", spend = spend, gold = db.gold }
+        end
+    end
+    -- Faveur des Titans : seulement quand plus rien d'autre ne fait avancer
+    if waiting and not garrison and #out == 0 then
+        local gain = Econ.PrestigeShards(db, eff)
+        local bonus = ns.Data.PRESTIGE and ns.Data.PRESTIGE.shardBonus or 0
+        local shards = db.shards or 0
+        if gain > 0 and (1 + (shards + gain) * bonus) >= TODO_PRESTIGE_GAIN * (1 + shards * bonus) then
+            out[#out + 1] = { key = "prestige:" .. (db.prestiges or 0), kind = "prestige", shards = gain }
+        end
+    end
+    return out
+end
+
+---------------------------------------------------------------------------
+-- 0.9 : résumé au retour (depuis la dernière fermeture de la fenêtre)
+---------------------------------------------------------------------------
+-- Le repère est pris à la fermeture (ou à la déconnexion si la fenêtre est ouverte) sur des compteurs qui ne
+-- redescendent jamais (or gagné à vie, boss tués au total) : ni un prestige ni un achat ne faussent la différence.
+-- Le gain hors ligne passe par lifetimeGold comme le reste : il est compté une fois, « dont » n'est qu'un détail.
+local AWAY_MIN_SECONDS = 600
+
+function F:NoteWindowClosed()
+    local db = self.db
+    if not db then return end
+    db.lastClose = { t = time(), life = db.lifetimeGold or 0, offline = db.stats.offlineGold or 0,
+        bosses = db.counters.bossKillsTotal or 0, zone = db.zone, cycles = (db.prestiges or 0) + (db.ascensions or 0) }
+end
+
+-- -> nil | { seconds, gold, offline, bosses, zone (nil si inchangée), newCycle }
+function F:GetAwaySummary()
+    local db = self.db
+    local c = db and db.lastClose
+    if not ValidClose(c) then return nil end
+    local seconds = time() - c.t
+    if c.t <= 0 or seconds < AWAY_MIN_SECONDS then return nil end
+    local newCycle = (db.prestiges or 0) + (db.ascensions or 0) ~= c.cycles
+    local s = {
+        seconds = seconds, newCycle = newCycle,
+        gold = math.max(0, (db.lifetimeGold or 0) - c.life),
+        offline = math.max(0, (db.stats.offlineGold or 0) - c.offline),
+        bosses = math.max(0, (db.counters.bossKillsTotal or 0) - c.bosses),
+        zone = (newCycle or db.zone ~= c.zone) and db.zone or nil,
+    }
+    if s.gold < 1 and s.bosses == 0 and not s.zone then return nil end
+    return s
+end
+
+-- à l'ouverture : rend le résumé et efface le repère (rien de plus si la fenêtre se cache pour un combat puis revient)
+function F:TakeAwaySummary()
+    local s = self:GetAwaySummary()
+    if self.db then self.db.lastClose = nil end
+    return s
+end
+
+---------------------------------------------------------------------------
 -- Skins (faction + classe)
 ---------------------------------------------------------------------------
 local FORCED_FACTION = { alliance = "Alliance", horde = "Horde", neutral = "Neutral" }
@@ -1520,7 +1651,9 @@ function handlers.PLAYER_LOGIN()
 end
 
 function handlers.PLAYER_LOGOUT()
-    if F.db then F.db.lastSeen = time() end
+    if not F.db then return end
+    F.db.lastSeen = time()
+    if not F.db.lastClose then F:NoteWindowClosed() end   -- 0.9 : fenêtre encore ouverte (ou cachée par un combat)
 end
 
 frame:SetScript("OnEvent", function(_, event, ...)

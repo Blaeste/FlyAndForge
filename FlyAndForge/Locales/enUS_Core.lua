@@ -289,6 +289,12 @@ E["|cff66ff66actifs|r"] = "|cff66ff66on|r"
 -- Minimap.lua (info-bulle) + libellés de UI.BONUS_INFO, affichés par Minimap via L[info.label]
 -- (glossaire : Monture = Mount, File d'attente = Queue, Artisanat = Crafting, Pêche = Fishing)
 ---------------------------------------------------------------------------
+E["À faire"] = "To do"
+E["Combattre le boss de la zone %d"] = "Fight the zone %d boss"
+E["Implorer la Faveur des Titans : +%s éclats"] = "Beg for the Titans' Favor: +%s shards"
+E["Acheter %s"] = "Buy %s"
+E["Acheter %s : production ×%s"] = "Buy %s: production ×%s"
+E["Pour avancer : %s (dégâts ×%s)"] = "To get closer: %s (damage ×%s)"
 E["Clic gauche : ouvrir / fermer"] = "Left-click: open / close"
 E["Glisser : déplacer le bouton"] = "Drag: move the button"
 E["Vent arrière"] = "Tailwind"

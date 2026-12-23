@@ -772,6 +772,41 @@ local function Bounce(frame, low)
     return ag
 end
 
+-- 0.9 : achat conseillé (Econ.BestSpend) en clair : « 47 × Atelier gobelin », « l'amélioration X »
+function UI:SpendText(sp)
+    if sp.kind == "upgrades" then
+        local def = sp.id and ns.Econ.UpgradeDef(sp.id)
+        if def then return (Label("upgrade", def)) end
+        return L["%d améliorations de la Boutique"]:format(sp.n)
+    end
+    local def = sp.kind == "personal" and ns.Econ.PersonalDef(sp.id) or ns.Econ.BuildingDef(sp.id)
+    return L["%d × %s"]:format(sp.n, (Label(sp.kind, def)))
+end
+
+-- 0.9 : info-bulle « pourquoi la garnison est bloquée » (F:GetBlockInfo) -> lignes pour Tooltip()
+-- multiplicateur d'un conseil : « 1,14 », « 7,1 », puis format court (« 1,25 K »)
+function UI:GainText(m) return m < 10 and Mult(m) or Num(m) end
+
+function UI:BlockLines(b)
+    local lines = {
+        L["Pourquoi la garnison est bloquée"],
+        { L["Elle ne se bat que si elle est sûre de gagner contre %s."]:format((Label("boss", b.def))), 1, 1, 1 },
+        { L["Ses dégâts : %s"]:format(Num(b.have)), 1, 0.6, 0.15 },
+        { L["Dégâts nécessaires : %s (×%s)"]:format(Num(b.need), b.have > 0 and self:GainText(math.ceil(b.need / b.have * 10) / 10) or "?"), 1, 0.6, 0.15 },
+    }
+    local sp = b.spend
+    if sp then
+        lines[#lines + 1] = { L["Meilleur achat : %s, %s po (dégâts ×%s)"]:format(self:SpendText(sp), Num(sp.cost), self:GainText(sp.mult)), 0.3, 0.85, 0.54 }
+        if b.enough then lines[#lines + 1] = { L["Cet achat suffit : elle le battra."], 0.3, 0.85, 0.54 } end
+    elseif b.nextId then
+        lines[#lines + 1] = { L["Prochain achat utile : %s, %s po"]:format(
+            (Label("building", ns.Econ.BuildingDef(b.nextId))), Num(b.nextCost)), 0.7, 0.7, 0.7 }
+    end
+    lines[#lines + 1] = { b.player and L["Tu peux le battre toi-même : « Défier le boss »."]
+        or L["Tu peux aussi le défier toi-même, mais il est encore très solide."], 1, 1, 1 }
+    return lines
+end
+
 ---------------------------------------------------------------------------
 -- Rafraîchissement limité
 ---------------------------------------------------------------------------
@@ -1926,6 +1961,22 @@ function UI:BuildPlay(f)
     end)
     ch:HookScript("OnLeave", function() GameTooltip:Hide() end)
     ch:Hide()
+
+    -- 0.9 : sous « Défier », pourquoi la garnison ne le bat pas (détail au survol) ; la carte prend sa hauteur de boss
+    local why = CreateFrame("Frame", nil, p)
+    why:SetPoint("TOPLEFT", 8, -83)
+    why:SetPoint("RIGHT", p, "RIGHT", -8, 0)
+    why:SetHeight(13)
+    why:SetFrameLevel(p:GetFrameLevel() + 3)
+    why:EnableMouse(true)
+    why.text = Text(why, 9, ORANGE)
+    why.text:SetPoint("LEFT")
+    why.text:SetPoint("RIGHT")
+    why.text:SetJustifyH("CENTER")
+    why:SetScript("OnEnter", function(s) if s.info then Tooltip(s, UI:BlockLines(s.info)) end end)
+    why:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    why:Hide()
+    self.whyRow = why
     ch.glow = chGlow
     self.challengeBtn = ch
 
@@ -2877,7 +2928,7 @@ end
 function UI:BuildSoundPanel(f)
     local S = ns.Sound
     local p = Card(f)
-    p:SetSize(232, 330)                              -- V8 : + sélecteur de langue
+    p:SetSize(232, 352)                              -- V8 : + sélecteur de langue ; 0.9 : + signal minimap
     p:SetFrameLevel(f:GetFrameLevel() + 80)
     p:SetPoint("TOPRIGHT", self.speaker, "BOTTOMRIGHT", 4, -6)
     p:EnableMouse(true)
@@ -2998,9 +3049,26 @@ function UI:BuildSoundPanel(f)
         b.id = lg[1]
         p.langs[i] = b
     end
+    -- 0.9 : lueur du bouton minimap
+    local sig = Check(p, L["Lueur du bouton minimap (à faire)"])
+    sig:SetWidth(212)
+    sig:SetPoint("TOPLEFT", 10, -302)
+    sig:SetScript("OnClick", function()
+        local db = DB()
+        if not db then return end
+        db.settings.minimapSignal = db.settings.minimapSignal == false
+        UI:RefreshSound()
+        if ns.Minimap and ns.Minimap.RefreshSignal then ns.Minimap:RefreshSignal() end
+    end)
+    sig:SetScript("OnEnter", function(s)
+        Tooltip(s, { L["Lueur du bouton minimap (à faire)"], { L["Le bouton s'éclaire quand un achat important, un boss à combattre ou une Faveur t'attend."], 1, 1, 1 } })
+    end)
+    sig:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.signal = sig
+
     local lrl = Button(p, 212, 20, L["Recharger l'interface"], "accent")
     lrl:GetFontString():SetFont(BFONT, 10, "")
-    lrl:SetPoint("TOPLEFT", 10, -300)
+    lrl:SetPoint("TOPLEFT", 10, -323)
     lrl:SetScript("OnClick", function()
         if InCombatLockdown and InCombatLockdown() then return end
         if not (StaticPopupDialogs and StaticPopup_Show) then
@@ -3071,6 +3139,7 @@ function UI:RefreshSound()
         local pref = (db and db.settings.style) or STYLE
         for _, b in ipairs(p.styles or {}) do b:SetStyle(b.id == pref and "accent" or "normal") end
         if p.reload then p.reload:SetEnabledState(pref ~= STYLE) end
+        if p.signal then p.signal:SetChecked(not db or db.settings.minimapSignal ~= false) end   -- 0.9
         -- V8 : langue choisie (surlignée) ; bouton de rechargement si elle diffère de la langue affichée
         local lang = (db and db.settings.lang) or "auto"
         for _, b in ipairs(p.langs or {}) do b:SetStyle(b.id == lang and "accent" or "normal") end
@@ -3175,6 +3244,8 @@ function UI:Create()
         if d then d.settings.shown = true end
         if UI.halo then UI.halo.ag:Play() end
         UI:Refresh()
+        UI:ShowAwaySummary()                         -- 0.9
+        ns.F:Fire("WINDOW_OPENED")
         -- avatar : rechargé (les modèles restent parfois vides tant que la fenêtre était cachée) puis salut
         UI:RefreshAvatar()
         C_Timer.After(0.4, function() UI:AvatarAnim(ANIM.wave) end)
@@ -3182,7 +3253,10 @@ function UI:Create()
     f:SetScript("OnHide", function()
         -- un masquage dû au combat ne change pas la préférence
         local d = DB()
-        if d and not UI.combatHiding then d.settings.shown = false end
+        if d and not UI.combatHiding then
+            d.settings.shown = false
+            UI:WindowClosed()                        -- 0.9
+        end
         if UI.halo then UI.halo.ag:Stop() end
         UI:HideRare()
         if UI.bossFrame and not UI.bossFrame.dying then UI.bossFrame:Hide() end
@@ -3697,6 +3771,14 @@ function UI:RefreshEnemy(db)
         ch:Hide()
     end
 
+    -- 0.9 : garnison bloquée
+    local block = ch:IsShown() and ns.F.GetBlockInfo and ns.F:GetBlockInfo() or nil
+    self.whyRow.info = block
+    if block then
+        self.whyRow.text:SetText(L["Garnison bloquée : %s dégâts sur %s (%d %%)"]:format(Num(block.have), Num(block.need), block.pct))
+    end
+    self.whyRow:SetShown(block ~= nil)
+
     -- ligne d'info (mobs) : sous la barre de PV ; masquée pendant un boss ou quand « Défier » s'affiche
     local total = (db.counters and db.counters.mobKills) or 0
     self.bossInfo:SetText(L["%s+%s po|r par mob  ·  Mobs tués : %s"]:format(
@@ -3723,7 +3805,7 @@ function UI:RefreshEnemy(db)
     end
 
     -- hauteur de la zone de jeu : la carte grandit pendant un boss ou une course mythique (chrono + incantation)
-    local playH = (isBoss or my) and PLAY_BOSS or PLAY_MOB
+    local playH = (isBoss or my or block) and PLAY_BOSS or PLAY_MOB
     if self.playH ~= playH then
         self.playH = playH
         self:Relayout()
@@ -5111,10 +5193,31 @@ function UI:Show()
     self.frame:Show()
 end
 
+-- 0.9 : vraie fermeture (pas un masquage dû au combat) : repère du résumé, puis bouton minimap
+function UI:WindowClosed()
+    ns.F:NoteWindowClosed()
+    ns.F:Fire("WINDOW_CLOSED")
+end
+
+-- 0.9 : une seule fois par ouverture : « En ton absence (8 h 12) : +2,1 B po » + boss et zone
+function UI:ShowAwaySummary()
+    local s = ns.F:TakeAwaySummary()
+    if not s then return end
+    local text = L["En ton absence (%s) : +%s po"]:format(Duration(s.seconds), Num(s.gold))
+    local more = {}
+    if s.zone then more[#more + 1] = (s.newCycle and L["nouveau cycle, zone %d"] or L["zone %d atteinte"]):format(s.zone) end
+    if s.bosses > 0 then more[#more + 1] = L["boss battus : %d"]:format(s.bosses) end
+    if s.offline >= 1 then more[#more + 1] = L["dont %s hors ligne"]:format(Num(s.offline)) end   -- en dernier : seul coupé si ça déborde
+    if #more > 0 then text = text .. "\n" .. table.concat(more, "  ·  ") end
+    self:Toast(text, UI.ICON, C.gold, 10)
+end
+
 function UI:Hide()
+    local db = DB()
+    -- 0.9 : fermée pendant qu'un combat la cachait (un repère déjà là = elle n'avait pas encore été ouverte : on le garde)
+    if db and self.reopenAfterCombat and not self:IsShown() and not db.lastClose then self:WindowClosed() end
     self.reopenAfterCombat = false
     if self.frame then self.frame:Hide() end
-    local db = DB()
     if db then db.settings.shown = false end
 end
 
@@ -5137,6 +5240,8 @@ if F and F.RegisterCallback then
         UI:ApplySkin()
         local db = DB()
         if db and db.settings.shown then UI:Show() end
+        -- 0.9 : sauvegarde d'avant (aucun repère) et fenêtre fermée : le résumé part d'ici
+        if db and not Shown() and not db.lastClose then ns.F:NoteWindowClosed() end
     end)
     F:RegisterCallback("SKIN_CHANGED", function(skin) UI:ApplySkin(skin) end)
 
@@ -5510,6 +5615,9 @@ if F and F.RegisterCallback then
         end
     end)
     F:RegisterCallback("OFFLINE_GAIN", function(gold, seconds)
+        local db = DB()
+        -- 0.9 : la fenêtre se rouvre à la connexion et son résumé contient déjà ce gain : pas deux messages pour le même or
+        if db and db.settings.shown and ns.F:GetAwaySummary() then return end
         if gold and gold > 0 then
             UI:Toast(L["Pendant ton absence (%s) : +%s po"]:format(Duration(seconds), Num(gold)), UI.ICON, C.gold, 10)
         end
