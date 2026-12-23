@@ -45,6 +45,7 @@ Fly & Forge turns the dead time of an MMO into progress. Buy buildings that mint
 |---|---|
 | `/ff` | Open or close the window |
 | `/ff help` | List all commands |
+| `/ff tuto` | Replay the guided tutorial |
 | `/ff stats` | Gold earned by source, bosses killed, prestiges |
 | `/ff minimap` | Show or hide the minimap button |
 | `/ff combat` | Hide the window in combat (toggle) |

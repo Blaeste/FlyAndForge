@@ -130,7 +130,7 @@ test("onglet Mythique verrouillé : expliqué avec sa condition, jamais déverro
     while T.step < i do T:Next() end
     ok(T.bubble.text:GetText():find("atteins la zone 20", 1, true)); eq(ns.Econ.MythicUnlocked(db), false); eq(UI.currentTab, "mythic")
     T:Finish(); eq(UI.currentTab, "garrison")
-    boot(old()); _, s = mythic(); local _, text = T:StepText(s); ok(not text:find("verrouillé")); ok(text:find("180 secondes", 1, true))
+    boot(old()); _, s = mythic(); local _, text = T:StepText(s); ok(not text:find("verrouillé")); ok(text:find("la clé peut baisser", 1, true))
 end)
 test("élément introuvable, caché ou en erreur : bulle centrée, aucune erreur", function()
     boot(); UI:Show()
@@ -198,6 +198,53 @@ test("relance demandée en combat : la visite s'ouvre à la fin", function()
     end
 end)
 
+test("relance demandée en combat, fenêtre fermée : elle s'ouvre à la fin ; oubliée si le joueur referme", function()
+    boot(old()); combat(true); T:Replay(); eq(UI:IsShown(), false); combat(false)
+    eq(UI:IsShown(), true); eq(T:IsActive(), true); T:Finish()
+    db.settings.hideInCombat = false; combat(true); T:Replay(); escape(); combat(false)
+    eq(UI:IsShown(), false); UI:Show(); eq(T:IsRunning(), false); clean()
+end)
+test("Alt+Z ou cinématique : pause, puis reprise à la même étape", function()
+    boot(); UI:Show(); T:Next(); T:Next()
+    UIParent:Hide(); eq(T:IsActive(), false); eq(state(), "run")
+    UIParent:Show(); eq(T:IsActive(), true); eq(T.step, 3); eq(T.veil:IsShown(), true); clean()
+end)
+test("boss lancé par commande pendant la visite : les clics sont rendus, reprise ensuite", function()
+    boot(); db.settings.autoBoss = false; UI:Show(); T:Next(); db.mobKills = 100
+    F:ChallengeBoss(); eq(T:IsActive(), false); eq(T.veil:IsShown(), false); eq(state(), "run")
+    UI:Hide(); UI:Show(); eq(T:IsActive(), false, "combat encore en cours")
+    db.fighting = "mob"; db.mobKills = 0; T:Replay(); eq(T:IsActive(), true); eq(T.step, 2); clean()
+end)
+test("clé mythique en cours : relance refusée ; question ouverte : fermée par la visite", function()
+    boot(old()); db.counters.maxZone = 40; UI:Show(); F:StartMythic(true, true); T:Replay(); eq(T:IsRunning(), false)
+    boot(old()); UI:Show(); UI:Confirm("a", "oui", function() end); T:Replay(); eq(T:IsActive(), true); eq(UI.confirm:IsShown(), false)
+end)
+test("bascule Garnison / Personnage rétablie à la fin", function()
+    boot(old()); UI:Show(); UI:SetGarrisonSub("personal"); T:Replay(); eq(UI.garrisonLeft:IsShown(), true)
+    T:Finish(); eq(UI.garrisonSub, "personal"); eq(UI.garrisonRight:IsShown(), true); eq(UI.garrisonLeft:IsShown(), false)
+end)
+test("résumé au retour jamais perdu, 4 messages au plus", function()
+    boot(old()); UI:Show(); UI:TakeToasts(); UI:Toast("résumé"); T:Replay()
+    for i = 1, 6 do UI:Toast("m" .. i) end
+    T:Finish()
+    local t = {}
+    for i, x in ipairs(UI:TakeToasts()) do t[i] = x[1] end
+    eq(table.concat(t, ","), "résumé,m4,m5,m6")
+end)
+test("aucun rare, point faible ni incantation pendant la visite", function()
+    boot(old()); UI:Show(); T:Replay()
+    local n = 0
+    for _, e in ipairs({ "RARE_SPAWN", "WEAK_SPAWN", "BOSS_CAST_START" }) do F:RegisterCallback(e, function() n = n + 1 end) end
+    local function run(s) for _ = 1, s do W.now = W.now + 1; ns.Events:Update(W.now, 1) end end
+    run(600); eq(n, 0); eq(F:GetRare(), nil); T:Finish(); run(600); ok(n > 0, "les rares reviennent après"); clean()
+end)
+test("bonus affichés : ceux du joueur", function()
+    boot(old())
+    local s; for _, x in ipairs(T.STEPS) do if x.id == "bonus" then s = x end end
+    local _, a = T:StepText(s); ok(a:find("griffon ×3,", 1, true))
+    F:GetEffects().bonus.taxi = 0.85; local _, b = T:StepText(s); ok(b:find("griffon ×3,85", 1, true), b)
+end)
+
 print("Partie intacte")
 test("visite complète : sauvegarde identique ; la souris est prise par le voile", function()
     for _, s in ipairs({ {}, old(1e9) }) do
@@ -205,7 +252,7 @@ test("visite complète : sauvegarde identique ; la souris est prise par le voile
         if T:IsRunning() then T:Finish() end
         local before = copy(db)
         T:Replay(); eq(T:IsActive(), true)
-        ok(T.veil:GetFrameLevel() > UI.frame:GetFrameLevel() + 100)
+        ok(T.veil:GetFrameLevel() > UI.frame:GetFrameLevel() + 100); eq(T.veil._mouse, true, "clics bloqués")
         for _ = 1, #T.STEPS do T:Next() end
         eq(T:IsRunning(), false); same(db, before, "db"); clean()
     end

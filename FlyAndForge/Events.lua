@@ -37,6 +37,7 @@ local function GateOpen()
     local ok, shown = pcall(UI.IsShown, UI)
     if not ok or not shown then return false end
     if InCombatLockdown and InCombatLockdown() then return false end
+    if ns.Tutorial and ns.Tutorial:IsActive() then return false end   -- clics bloqués par la visite
     return true
 end
 

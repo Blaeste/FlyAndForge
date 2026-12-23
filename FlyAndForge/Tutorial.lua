@@ -16,10 +16,9 @@ local BUBBLE_W, GAP, HOLE_PAD, RAIL = 290, 12, 4, 48
 local function DB() return ns.F and ns.F.db end
 local function Data() return ns.Data or {} end
 local function InCombat() return InCombatLockdown and InCombatLockdown() and true or false end
-local function Num(v) return (ns.Econ and ns.Econ.Format and ns.Econ.Format(v)) or tostring(v) end
--- 1.5 -> « 1,5 » ou « 1.5 » selon la langue
+-- 3.85 -> « 3,85 », 1.5 -> « 1,5 » (point en anglais)
 local function Mult(v)
-    local s = ("%.1f"):format(v or 1):gsub("%.0$", "")
+    local s = ("%.2f"):format(v or 1):gsub("0$", ""):gsub("%.0$", "")
     if ns.lang ~= "en" then s = s:gsub("%.", ",") end
     return s
 end
@@ -41,12 +40,12 @@ T.STEPS = {
       text = "Clique sur cette icône pour gagner de l'or et blesser le mob. Chaque clic use ta ressource : si elle est vide, tu attends quelques secondes." },
     { id = "spells", tab = "garrison", title = "Sorts",
       anchor = function(UI) local s = UI.spellSlots; return s and s[1], s and s[#s] end,
-      text = "Tes sorts doublent la production, donnent de l'or d'un coup ou renforcent tes clics. Ils se débloquent en battant tes premiers boss." },
+      text = "Tes sorts cliquent à ta place, doublent la production, donnent de l'or d'un coup ou renforcent tes clics. Ils se débloquent en battant tes premiers boss." },
     { id = "zones", tab = "garrison", anchor = "scene", title = "Zones, mobs et boss",
-      text = "Tue %d mobs, puis bats le boss pour changer de zone : clique ses points faibles avant la fin du temps. Fenêtre fermée, ta garnison bat seule les plus faciles.",
+      text = "Après %d mobs, le boss arrive : clique vite ses points faibles avant la fin du temps pour changer de zone. Fenêtre fermée, ta garnison bat seule les plus faciles.",
       args = function() return Data().ZONE_SIZE or 100 end },
     { id = "garrison", tab = "garrison", sub = "garrison", anchor = "garrisonLeft", title = "Garnison",
-      text = "Chaque bâtiment rapporte de l'or par seconde, et chaque palier (%d, %d, %d…) multiplie sa production. La ligne dorée est l'achat conseillé : un clic prend le lot affiché, Maj+clic en prend 10.",
+      text = "Chaque bâtiment rapporte de l'or par seconde, et chaque palier (%d, %d, %d…) multiplie sa production. Dès que tu as un peu d'or, une ligne dorée te conseille un achat : un clic prend le lot affiché, Maj+clic en prend 10.",
       args = function()
           local t = Data().TIERS or {}
           return t[1] and t[1].count or 10, t[2] and t[2].count or 25, t[3] and t[3].count or 50
@@ -65,11 +64,11 @@ T.STEPS = {
       text = "Quand tu n'avances plus, échange ton or, tes bâtiments, tes améliorations et tes zones contre des Éclats des Titans. Chaque éclat donne +%d %% de production, mais les ennemis deviennent plus forts.",
       args = function() return math.floor(((Data().PRESTIGE or {}).shardBonus or 0.1) * 100 + 0.5) end },
     { id = "ascension", tab = "ascension", anchor = "tabArea", title = "Ascension",
-      text = "Pour bien plus tard : avec %d éclats ou tous les talents, tu échanges éclats et talents contre des reliques. Les reliques et leurs bonus restent pour toujours.",
+      text = "Pour bien plus tard : avec %d éclats ou tous les talents, tu recommences tout, éclats et talents compris, contre des reliques. Les reliques et leurs bonus restent pour toujours.",
       args = function() return (Data().ASCENSION or {}).minShards or 60 end },
     { id = "mythic", tab = "mythic", anchor = "tabArea", title = "Mythique",
-      text = "Un donjon chronométré : %d mobs puis un boss en %d secondes, pour gagner des objets et une clé plus haute. Hors délai, la clé baisse d'un niveau.",
-      args = function() local m = Data().MYTHIC or {}; return m.mobs or 40, m.timer or 180 end,
+      text = "Un donjon chronométré : %d mobs puis un boss, pour gagner des objets et une clé plus haute. Si le temps est dépassé, la clé peut baisser d'un niveau.",
+      args = function() local m = Data().MYTHIC or {}; return m.mobs or 40 end,
       locked = function() return not MythicUnlocked() end,
       lockedText = "Un donjon chronométré : %d mobs puis un boss, pour gagner des objets et une clé plus haute. Encore verrouillé : atteins la zone %d pour y entrer.",
       lockedArgs = function() local m = Data().MYTHIC or {}; return m.mobs or 40, m.unlockZone or 20 end },
@@ -79,7 +78,10 @@ T.STEPS = {
       text = "Ta garnison va plus vite pendant que tu joues : griffon ×%s, monture ×%s, file d'attente ×%s, métier ×%s, pêche ×%s. Les bonus en cours s'affichent ici.",
       args = function()
           local b = Data().BONUS or {}
-          return Mult(b.taxi), Mult(b.mount), Mult(b.queue), Mult(b.craft), Mult(b.fish)
+          local eff = ns.F:GetEffects()              -- avec les bonus du joueur (montures, talents), comme les icônes
+          local add = eff and eff.bonus or {}
+          local function V(k) return Mult((b[k] or 1) + (add[k] or 0)) end
+          return V("taxi"), V("mount"), V("queue"), V("craft"), V("fish")
       end },
     { id = "settings", tab = "garrison", anchor = "gearBtn", title = "Réglages",
       text = "Sons, taille, style et langue se changent ici. Tu peux aussi y revoir ce tutoriel quand tu veux." },
@@ -214,7 +216,10 @@ function T:Build()
 
     -- Échap cache ce cadre (UISpecialFrames) ; un combat cache la fenêtre entière
     v:SetScript("OnHide", function() T:Hidden() end)
-    f:HookScript("OnHide", function() T:Hidden() end)
+    f:HookScript("OnHide", function()
+        T:Hidden()
+        if not f:IsShown() and not ns.UI.combatHiding then T.pending = nil end   -- fermée par le joueur : relance oubliée
+    end)
     f:HookScript("OnShow", function() T:TryPending() end)
 end
 
@@ -315,7 +320,7 @@ local function Open()
     if UI.soundPanel then UI.soundPanel:Hide() end
     if UI.titlePicker then UI.titlePicker:Hide() end
     UI:HideConfirm()
-    for _, t in ipairs(UI:TakeToasts()) do T.held[#T.held + 1] = t end
+    for _, t in ipairs(UI:TakeToasts()) do t.keep = true; T.held[#T.held + 1] = t end
     EscapeTarget("FlyAndForgeFrame", "FlyAndForgeTutorial")
     T.veil:Show()
     T:Render()
@@ -354,10 +359,17 @@ local function CloseVeil()
     T.quiet = false
 end
 
+-- 4 messages au plus à l'écran : ceux déjà là à l'ouverture (résumé au retour) d'abord, puis les plus récents
 local function ReleaseToasts()
-    local held = T.held or {}
+    local held, room = T.held or {}, 4
     T.held = {}
-    for i = math.max(1, #held - 2), #held do ns.UI:Toast(unpack(held[i], 1, 4)) end
+    for _, keep in ipairs({ true, false }) do
+        for i = #held, 1, -1 do
+            local t = held[i]
+            if (t.keep or false) == keep and room > 0 then t.show, room = true, room - 1 end
+        end
+    end
+    for _, t in ipairs(held) do if t.show then ns.UI:Toast(unpack(t, 1, 4)) end end
 end
 
 -- finie, passée ou fermée : même chose, elle ne revient pas toute seule
@@ -375,14 +387,15 @@ end
 function T:Pause()
     if not self:IsActive() then return end
     self.paused = true
-    CloseVeil()
-    ReleaseToasts()
+    CloseVeil()                                      -- messages gardés : la visite reprend, ou se termine
 end
 
 -- le voile ou la fenêtre vient de disparaître
 function T:Hidden()
     if self.quiet or not self:IsActive() then return end
-    if ns.UI.combatHiding then self:Pause() else self:Finish() end
+    -- voile et fenêtre toujours « affichés » : c'est toute l'interface qui est cachée (Alt+Z, cinématique)
+    local all = ns.UI.frame:IsShown() and self.veil:IsShown()
+    if all or ns.UI.combatHiding then self:Pause() else self:Finish() end
 end
 
 -- message à retenir jusqu'à la fin de la visite ?
@@ -395,11 +408,14 @@ end
 -- fin de combat, ou fenêtre rouverte après un combat
 function T:TryPending()
     local UI = ns.UI
-    if InCombat() or not (UI.frame and UI.frame:IsShown()) then return end
-    if self.step then
-        if self.paused then
-            if Busy() then self:Finish() else Open() end
-        end
+    if InCombat() or not UI.frame or Busy() then return end
+    if not UI.frame:IsShown() then
+        if self.pending ~= "replay" or self.step then return end
+        self.pending = nil
+        UI:Show(true)
+        self:Start(false)
+    elseif self.step then
+        if self.paused then Open() end
     elseif self.pending then
         local p = self.pending
         self.pending = nil
@@ -426,14 +442,15 @@ end
 
 -- réglages ou /ff tuto
 function T:Replay()
-    if self.step then return end
+    if self:IsActive() then return end
     if InCombat() then
-        self.pending = "replay"
+        if not self.step then self.pending = "replay" end
         ns.F:Print(L["le tutoriel s'ouvrira à la fin du combat."])
         return
     end
     if Busy() then return ns.F:Print(L["termine d'abord ton combat, puis relance le tutoriel."]) end
     if not ns.UI:IsShown() then ns.UI:Show(true) end
+    if self.step then return self:TryPending() end   -- visite en pause : elle reprend
     local s = Saved()
     self:Start(s ~= nil and s.s ~= "done")
 end
@@ -444,6 +461,9 @@ if ns.F and ns.F.RegisterCallback then
         if ns.UI.frame then T:Build() end
     end)
     ns.F:RegisterCallback("RESET", function() T:Finish() end)
+    -- combat lancé par une commande pendant la visite : les clics reviennent au joueur, reprise à la prochaine ouverture
+    ns.F:RegisterCallback("BOSS_CHALLENGE", function() T:Pause() end)
+    ns.F:RegisterCallback("MYTHIC_START", function() T:Pause() end)
 end
 
 local ev = CreateFrame("Frame")

@@ -96,6 +96,13 @@ local function Install(m, measure, SW, SH)
     function m:GetTop() local r = rect(self) return not r[5] and SH - r[2] or nil end
     function m:GetBottom() local r = rect(self) return not r[5] and SH - r[4] or nil end
     function m:GetEffectiveScale() return 1 end
+    -- comme le jeu : OnShow / OnHide suivent la visibilité réelle, enfants compris
+    local function tell(o, what)
+        if o._scripts[what] then o._scripts[what](o) end
+        for _, c in ipairs(o._children) do if c._shown then tell(c, what) end end
+    end
+    function m:Show() if not self._shown then self._shown = true; if self:IsVisible() then tell(self, "OnShow") end end end
+    function m:Hide() if self._shown then local v = self:IsVisible(); self._shown = false; if v then tell(self, "OnHide") end end end
     function m:SetScrollChild(c) self._child = c; c:SetPoint("TOPLEFT", self, "TOPLEFT") ; c._parent = self end
     function m:GetVerticalScrollRange() return self._child and math.max(0, self._child:GetHeight() - self:GetHeight()) or 0 end
     return rect
