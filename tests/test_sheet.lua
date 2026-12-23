@@ -396,7 +396,7 @@ test("rare : dans la scène ; pendant un boss, au-dessus des points faibles", fu
     F:ChallengeBoss(); UI:Refresh()
     UI:ShowBossSpot({ id = 1, x = 0.5, y = 0.12, expires = W.now + 100 })
     local top = rect(UI.bossFrame.spotById[1])[2]
-    path(function(r) ok(r[4] <= top + 6, "sur les points faibles : " .. r[4] .. " / " .. top) end); clean()
+    path(function(r, s) ok(r[2] >= s[2] - 0.01, "sur l'en-tête"); ok(r[4] <= top + 6, "sur les points faibles : " .. r[4] .. " / " .. top) end); clean()
 end)
 test("question ouverte : fermée par le début d'un boss et par une Faveur", function()
     boot(); db.settings.autoBoss = false; db.mobKills = 100; UI:Refresh()

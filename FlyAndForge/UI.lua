@@ -2196,10 +2196,11 @@ function UI:BuildRare(f)
         local prog = span > 0 and (now - spawned) / span or 1
         if prog >= 1 then UI:HideRare() return end
         local x0, x1 = 28, (f:GetWidth() or W) - 28
-        -- combat de boss : en haut de la scène, au-dessus des points faibles
-        local yBase = -(GEO[STYLE].head + (UI.sceneState == "fight" and 18 or (UI.sceneH or SCENE_MAX) / 2))
+        -- combat de boss : en haut de la scène et sans rebond, au-dessus des points faibles
+        local fight = UI.sceneState == "fight"
+        local yBase = -(GEO[STYLE].head + (fight and 18 or (UI.sceneH or SCENE_MAX) / 2))
         local x = x0 + (x1 - x0) * prog
-        local y = yBase + math.abs(math.sin(prog * math.pi * 7)) * 8
+        local y = yBase + math.abs(math.sin(prog * math.pi * 7)) * (fight and 0 or 8)
         s.lastX, s.lastY = x, y
         s:ClearAllPoints()
         s:SetPoint("CENTER", f, "TOPLEFT", x, y)
@@ -5248,6 +5249,7 @@ if F and F.RegisterCallback then
     -- (points apparus / touchés / dorés, épuisements, durée) ; trial = combat d'essai
     function UI:FightStart(reset, trial)
         if self.fight and not reset then return end
+        self:HideConfirm()                           -- son voile prendrait les clics pendant le chrono
         self.fight = { start = GetTime(), shown = 0, hit = 0, golden = 0, exhaust = 0, trial = trial and true or false }
     end
     function UI:FightStop()
@@ -5404,7 +5406,6 @@ if F and F.RegisterCallback then
         Req()
     end)
     F:RegisterCallback("BOSS_CHALLENGE", function(enemy, bossEnds, trial)
-        UI:HideConfirm()                             -- son voile prendrait les clics pendant le chrono
         UI:FightStart(true, trial)
         if not Shown() then return end
         local secs = bossEnds and math.floor(bossEnds - GetTime() + 0.5) or (ns.Data.BOSS_FIGHT and ns.Data.BOSS_FIGHT.timer) or 30
