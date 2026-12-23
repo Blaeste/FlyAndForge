@@ -5,6 +5,7 @@
 - Minimap button: a quiet glow when something worthwhile is waiting (a big purchase, a boss to fight yourself, a rewarding Titans' Favor), with a short "To do" list in the tooltip. No sound, no chat message, no animation. Can be turned off in the settings.
 - When the garrison is stuck on a boss, the window now says why: its damage, the damage needed, and the best purchase to get closer. You can still fight the boss yourself.
 - Opening the window after at least 10 minutes away shows one summary: gold earned (offline gold included), bosses beaten and zone reached.
+- A gear button next to the close button opens the settings. Right-clicking the speaker still works.
 - No balance change.
 
 ## 0.8.3-alpha

@@ -189,6 +189,12 @@ test("combat : l'état ne change pas ; option coupée ou bouton caché : jamais"
     db.gold = g; db.settings.minimapSignal = false; check(); eq(lit(), false, "option")
     db.settings.minimapSignal = true; db.settings.minimap = false; MM:Update(); eq(lit(), false, "bouton caché")
 end)
+test("engrenage : ouvre puis ferme les réglages", function()
+    boot(rich()); UI:Show()
+    local click = UI.gearBtn._scripts.OnClick
+    eq(UI.soundPanel:IsShown(), false); click(UI.gearBtn); eq(UI.soundPanel:IsShown(), true)
+    click(UI.gearBtn); eq(UI.soundPanel:IsShown(), false); noErrors()
+end)
 test("option : activée par défaut sur une vieille sauvegarde, case des réglages", function()
     boot(rich()); eq(db.settings.minimapSignal, true)
     db.gold = gps() * 3600 * 200; check(); eq(lit(), true)

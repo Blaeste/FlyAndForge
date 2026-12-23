@@ -443,6 +443,7 @@ E["Molette : défiler"] = "Wheel: scroll"
 -- UI.lua : panneau Réglages
 ---------------------------------------------------------------------------
 E["RÉGLAGES"] = "SETTINGS"
+E["Réglages"] = "Settings"
 E["Bruitages : niveau"] = "Sound effects: level"
 E["Canal de lecture (clic pour changer)"] = "Playback channel (click to change)"
 E["Volume : Système > Son, curseur de ce canal."] = "Volume: System > Sound, this channel's slider."

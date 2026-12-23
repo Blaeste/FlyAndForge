@@ -1348,6 +1348,24 @@ function UI:BuildHeader(f)
     close:SetScript("OnEnter", function() cx:SetTextColor(1, 1, 1); cbg:SetColorTexture(C.red[1], C.red[2], C.red[3], 0.55) end)
     close:SetScript("OnLeave", function() cx:SetTextColor(unpack(C.muted)); cbg:SetColorTexture(C.red[1], C.red[2], C.red[3], 0) end)
     close:SetScript("OnClick", function() UI:Hide() end)
+
+    -- 0.9 : engrenage à gauche de la croix : ouvre / ferme les réglages (comme le clic droit sur le haut-parleur)
+    local gear = CreateFrame("Button", nil, header)
+    gear:SetSize(16, 16)
+    gear:SetPoint("RIGHT", close, "LEFT", -3, 0)
+    local gi = gear:CreateTexture(nil, "ARTWORK")
+    gi:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+    gi:SetAllPoints()
+    local gh = gear:CreateTexture(nil, "HIGHLIGHT")
+    gh:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+    gh:SetBlendMode("ADD")
+    gh:SetAlpha(0.5)
+    gh:SetAllPoints()
+    gear:SetScript("OnClick", function() GameTooltip:Hide(); UI:ToggleSoundPanel() end)
+    gear:SetScript("OnEnter", function(s) Tooltip(s, { L["Réglages"] }) end)
+    gear:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.gearBtn = gear
+
     if IsWow() then                                  -- bouton de fermeture Blizzard, dans le coin du cadre
         local ok, cb = pcall(CreateFrame, "Button", nil, f, "UIPanelCloseButton")
         if ok and cb then
@@ -1357,6 +1375,8 @@ function UI:BuildHeader(f)
             cb:SetFrameLevel(f:GetFrameLevel() + 45)
             cb:SetScript("OnClick", function() UI:Hide() end)
             close:Hide()
+            gear:ClearAllPoints()
+            gear:SetPoint("TOPRIGHT", header, "TOPRIGHT", -20, -3)   -- la croix Blizzard déborde dans l'en-tête
         end
     end
 
