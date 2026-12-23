@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased (new window)
+
+- The main window is now a compact character sheet, in both styles (WoW and Modern): boss scene on top, then the challenge button, click, mana and spells, then your lists.
+- The eight tabs are icons on the right edge, with their name in the tooltip. They stay on screen when the window is against the right side.
+- Boss fights now happen inside the window: weak points, timer and casts replace the separate boss window.
+- The best purchase is the first line of the list. Click buys the advised amount, Shift+click 10, Ctrl+click 1.
+- A thin line shows progress to the next milestone of each building.
+- Confirmations (Titans' Favor, Ascension, language) are asked inside the window.
+- The window starts at its new default size; its position is kept.
+- Fixed: the tooltip of a shop upgrade that raises production could cause a Lua error.
+- No balance change. Your save carries over as is.
+
 ## Unreleased (0.9.0)
 
 - Minimap button: a quiet glow when something worthwhile is waiting (a big purchase, a boss to fight yourself, a rewarding Titans' Favor), with a short "To do" list in the tooltip. No sound, no chat message, no animation. Can be turned off in the settings.

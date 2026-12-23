@@ -2182,7 +2182,8 @@ function UI:BuildRare(f)
         local prog = span > 0 and (now - spawned) / span or 1
         if prog >= 1 then UI:HideRare() return end
         local x0, x1 = 28, (f:GetWidth() or W) - 28
-        local yBase = -(GEO[STYLE].head + (UI.sceneH or SCENE_MAX) / 2)
+        -- combat de boss : en haut de la scène, au-dessus des points faibles
+        local yBase = -(GEO[STYLE].head + (UI.sceneState == "fight" and 18 or (UI.sceneH or SCENE_MAX) / 2))
         local x = x0 + (x1 - x0) * prog
         local y = yBase + math.abs(math.sin(prog * math.pi * 7)) * 8
         s.lastX, s.lastY = x, y
@@ -2485,10 +2486,9 @@ function UI:BuildGarrison(container)
             if not s.id or s.atCap then return end   -- au plafond : pas d'achat
             -- ligne conseillée : le lot annoncé (« Acheter 47 »), au prix affiché
             local n = (IsShiftKeyDown() and 10) or (IsControlKeyDown() and 1) or s.adviceN or 1
-            if ns.F:Buy(s.id, n) then
-                UI:Refresh()
-                if GameTooltip:IsOwned(s) then UI:RowTooltip(s) end
-            end
+            -- refus (l'or vient de baisser, ex. achat automatique) : la ligne montre tout de suite le bon lot
+            if not ns.F:Buy(s.id, n) then UI.adviceAt = nil end
+            UI:Refresh()
         end)
         r:SetScript("OnEnter", function(s) UI:RowTooltip(s) end)
         left.rows[i] = r
@@ -2653,6 +2653,10 @@ function UI:RefreshGarrison()
     local tiers = Data.TIERS or {}
     local cap = BuildingCap(db, eff)
     local sp = self:GetAdvice()
+    local bestId = sp and sp.kind == "building" and sp.id or nil
+    -- souris sur la liste : aucune ligne ne DEVIENT conseillée (un clic y achèterait soudain tout un lot)
+    if self.garrisonOrder and self.garrisonLeft:IsMouseOver() and bestId ~= self.bestId then bestId = nil end
+    self.bestId = bestId
     local order = self:BuildingOrder(db)
     for i, r in ipairs(self.rows) do
         local def = Data.BUILDINGS[order[i]]
@@ -2671,7 +2675,7 @@ function UI:RefreshGarrison()
             r.icon:SetBorderColor(1, 1, 1, 0.12)
         end
         r.name:SetText((tIdx > 0 and tName) or lname)
-        local best = sp ~= nil and sp.kind == "building" and sp.id == def.id
+        local best = bestId == def.id
         r:SetBest(best)
         r.adviceN = best and sp.n or nil
         if best then
@@ -2697,6 +2701,7 @@ function UI:RefreshGarrison()
         r.count:SetText(tostring(owned))
         r.count:SetTextColor(unpack(owned > 0 and C.text or C.muted))
         r.name:SetTextColor(unpack(ok and C.text or C.muted))
+        if GameTooltip:IsOwned(r) then self:RowTooltip(r) end
     end
 end
 
@@ -2957,7 +2962,11 @@ function UI:SetScale(v)
     if v < SCALE_MIN then v = SCALE_MIN elseif v > SCALE_MAX then v = SCALE_MAX end
     v = math.floor(v / SCALE_STEP + 0.5) * SCALE_STEP
     db.settings.scale = v
-    if self.frame then self.frame:SetScale(v) end
+    if self.frame then
+        self.frame:SetScale(v)
+        self.frame:SetSize(self:SheetSize())         -- plus grande : la hauteur reste dans l'écran
+        self:Relayout()
+    end
     self:RefreshSound()
     return v
 end
@@ -3436,8 +3445,8 @@ function UI:Relayout(keep)
     self:LayoutHeader()
     self:LayoutMythicMarks()
     if self.garrisonScroll and self.garrisonScroll.UpdateThumb then self.garrisonScroll.UpdateThumb() end
-    if keep then return end
     self:ShowSceneParts()
+    if keep then return end
     -- onglet visible : remise en page immédiate (Panels se recale dans refresh)
     local t = tabs[self.currentTab or "garrison"]
     if t and t.container and t.container:IsShown() and t.refresh and f:IsShown() then
@@ -5368,6 +5377,7 @@ if F and F.RegisterCallback then
         Req()
     end)
     F:RegisterCallback("BOSS_CHALLENGE", function(enemy, bossEnds, trial)
+        UI:HideConfirm()                             -- son voile prendrait les clics pendant le chrono
         UI:FightStart(true, trial)
         if not Shown() then return end
         local secs = bossEnds and math.floor(bossEnds - GetTime() + 0.5) or (ns.Data.BOSS_FIGHT and ns.Data.BOSS_FIGHT.timer) or 30

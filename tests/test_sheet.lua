@@ -335,5 +335,92 @@ test("boutique : infobulle d'une amélioration qui rapporte (temps de rentabilit
     walk(UI.tabArea); ok(n > 0, "aucune ligne"); clean()
 end)
 
+print("Relecture")
+test("ligne conseillée : prix du lot affiché, Maj+clic = 10", function()
+    boot(); adviseBuilding(1e6)
+    local r = UI.rows[1]
+    local sp = Econ.BestSpend(db, F:GetEffects(), "gps")
+    ok(sp.n > 1, "lot attendu"); ok(sp.cost > Econ.BuildingCost(r.id, db.buildings[r.id] or 0))
+    eq(r.cost:GetText():match("^%S+ ?%S*"):gsub("%s*|.*", ""), (UI.Kit.Num(sp.cost)):match("^%S+ ?%S*"), "prix du lot")
+    db.gold = 1e9; local id, had = r.id, db.buildings[r.id] or 0
+    IsShiftKeyDown = function() return true end
+    r._scripts.OnClick(r); IsShiftKeyDown = function() return false end
+    eq(db.buildings[id], had + 10, "Maj+clic")
+end)
+test("souris sur la liste : aucune ligne ne devient conseillée, l'infobulle suit", function()
+    boot(); adviseBuilding(1e6)
+    local first = UI.rows[1].id
+    local over = true
+    UI.garrisonLeft.IsMouseOver = function() return over end
+    local sp = { kind = "building", id = UI.rows[4].id, n = 10, cost = 100, mult = 2 }
+    local real = Econ.BestSpend
+    Econ.BestSpend = function() return sp end
+    GameTooltip.IsOwned = function(_, r) return r == UI.rows[1] end
+    UI.adviceAt = nil; W.tip = {}; UI:Refresh()
+    for i, r in ipairs(UI.rows) do eq(r.adviceN, nil, "ligne " .. i) end
+    eq(UI.rows[1].id, first); ok(W.tip[1], "infobulle non mise à jour")
+    over = false; UI.adviceAt = nil; UI:Refresh(); eq(UI.rows[1].id, sp.id); eq(UI.rows[1].adviceN, 10)
+    -- même ligne conseillée : son lot peut encore changer sous la souris
+    over = true; sp = { kind = "building", id = sp.id, n = 12, cost = 120, mult = 2 }; UI.adviceAt = nil; UI:Refresh(); eq(UI.rows[1].adviceN, 12)
+    Econ.BestSpend = real; GameTooltip.IsOwned = nil; clean()
+end)
+test("achat refusé (l'or vient de baisser) : rien d'acheté, la ligne se corrige aussitôt", function()
+    boot(); adviseBuilding(1e6)
+    local r = UI.rows[1]
+    local n, id, had = r.adviceN, r.id, db.buildings[r.id] or 0
+    db.gold = 20
+    r._scripts.OnClick(r); eq(db.buildings[id] or 0, had); eq(db.gold, 20)
+    for _, x in ipairs(UI.rows) do ok(x.adviceN ~= n or x.id ~= id, "ancien lot encore affiché") end
+end)
+test("échelle agrandie en cours de jeu : la fenêtre reste dans l'écran", function()
+    boot(nil, 1366, 768)
+    for _, v in ipairs({ 1.1, 1.2, 1, 0.8 }) do
+        UI:SetScale(v); ok(math.abs(UI.frame:GetScale() - v) < 1e-6, "échelle")
+        ok(UI.frame:GetHeight() * v <= 768 or UI.frame:GetHeight() == UI:SheetHeights(), "trop haute à " .. v); checkLayout()
+    end
+    eq(db.settings.sheet, nil); clean()
+end)
+test("changement d'onglet : la scène est juste tout de suite, sans attendre le rafraîchissement", function()
+    boot(); UI:Refresh()
+    UI:SelectTab("shop"); eq(UI.mobCard:IsShown(), false); eq(UI.zoneCount:IsShown(), false)
+    UI:SelectTab("garrison"); eq(UI.mobCard:IsShown(), true); eq(UI.zoneCount:IsShown(), true)
+end)
+test("rare : dans la scène ; pendant un boss, au-dessus des points faibles", function()
+    boot(); db.settings.autoBoss = false; db.mobKills = 100; UI:Refresh()
+    local function path(check)
+        UI:StartRare({ id = 5000 + W.now, def = ns.Data.RARES[1], spawned = W.now, expires = W.now + 10 })
+        for _ = 1, 19 do W.now = W.now + 0.5; UI.rare._scripts.OnUpdate(UI.rare); check(rect(UI.rare), rect(UI.scene)) end
+        UI:HideRare()
+    end
+    path(function(r, s) ok(r[2] >= s[2] and r[4] <= s[4] and r[1] >= rect(UI.frame)[1] and r[3] <= rect(UI.frame)[3], "hors de la scène") end)
+    F:ChallengeBoss(); UI:Refresh()
+    UI:ShowBossSpot({ id = 1, x = 0.5, y = 0.12, expires = W.now + 100 })
+    local top = rect(UI.bossFrame.spotById[1])[2]
+    path(function(r) ok(r[4] <= top + 6, "sur les points faibles : " .. r[4] .. " / " .. top) end); clean()
+end)
+test("question ouverte : fermée par le début d'un boss et par une Faveur", function()
+    boot(); db.settings.autoBoss = false; db.mobKills = 100; UI:Refresh()
+    UI:Confirm("a", "oui", function() end); eq(UI.confirm:IsShown(), true); F:ChallengeBoss(); eq(UI.confirm:IsShown(), false)
+    UI:Confirm("a", "oui", function() end); F:Fire("PRESTIGE", 1, 1); eq(UI.confirm:IsShown(), false)
+end)
+test("boss tué par de vrais points faibles : mort jouée, zone suivante", function()
+    boot(); db.settings.autoBoss = false; db.zone = 1; db.mobKills = 100; UI:Refresh(); F:ChallengeBoss(); UI:Refresh()
+    for _ = 1, 400 do
+        if db.zone > 1 then break end
+        F:HitBossSpot(F:SpawnBossSpot(true).id); W.now = W.now + 0.02
+        local r = F.GetResource and F:GetResource(); if r and r.exhausted then W.now = W.now + 11 end
+    end
+    eq(db.zone, 2, "boss pas vaincu"); eq(UI.scene.dying, true); clean()
+end)
+test("bouton Interrompre, onglet verrouillé", function()
+    boot(); local n = 0
+    F.Interrupt = function() n = n + 1 end
+    local b = UI.castRow.button; b._scripts.OnClick(b); eq(n, 1)
+    db.counters.maxZone = 3; UI:UpdateAutoLocks(); UI:SelectTab("garrison")
+    local rail = {}
+    for _, c in ipairs(UI.frame._children) do if c.mark and c.dot then rail[#rail + 1] = c end end
+    rail[7]._scripts.OnClick(rail[7]); eq(UI.currentTab, "garrison"); rail[2]._scripts.OnClick(rail[2]); eq(UI.currentTab, "shop")
+end)
+
 print(string.format("%d réussis, %d échoués", passed, failures))
 if failures > 0 then error(failures .. " test(s) en échec", 0) end
