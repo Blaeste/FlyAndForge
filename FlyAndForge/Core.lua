@@ -432,6 +432,7 @@ end
 
 local function TryAutoBoss(now)
     local db = F.db
+    if ns.Tutorial and ns.Tutorial:IsActive() then return false end   -- les clics sont pris par la visite : le boss attend
     if not db.settings.autoBoss or db.fighting ~= "mob" or db.mobKills < ZoneSize() or InMythic() then return false end
     if lastBossFail and now - lastBossFail < AUTO_RETRY_DELAY then return false end
     if PlayerWatching() then

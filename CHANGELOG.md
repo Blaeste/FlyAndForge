@@ -7,6 +7,7 @@
 - Boss fights now happen inside the window: weak points, timer and casts replace the separate boss window.
 - The best purchase is the first line of the list. Click buys the advised amount, Shift+click 10, Ctrl+click 1.
 - A thin line shows progress to the next milestone of each building.
+- New guided tutorial: 16 short steps shown on the real window, the first time a new player opens it. Skip it any time, replay it from the settings or with /ff tuto. It never buys or starts anything.
 - Confirmations (Titans' Favor, Ascension, language) are asked inside the window.
 - The window starts at its new default size; its position is kept.
 - Fixed: the tooltip of a shop upgrade that raises production could cause a Lua error.

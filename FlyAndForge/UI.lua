@@ -727,6 +727,7 @@ function UI:HideConfirm()
     if self.confirm then self.confirm:Hide() end
 end
 Kit.Confirm = function(...) UI:Confirm(...) end
+Kit.Popup = Popup
 
 -- animation d'échelle compatible (SetScaleFrom/To moderne, sinon SetScale relatif)
 local SCALE_ANIM_MAX = 1.3                         -- garde-fou : aucune animation d'échelle au-delà de ×1,3
@@ -964,7 +965,19 @@ local function NewToast()
 end
 
 -- UI:Toast(text, icon, rgb[, seconds]) ; seconds (facultatif, hors SPEC) = durée d'affichage, 4 s par défaut
+-- messages à l'écran retirés et rendus (le tutoriel les remontre après la visite)
+function UI:TakeToasts()
+    local out = {}
+    while toastActive[1] do
+        local t = toastActive[1]
+        out[#out + 1] = t.args
+        ToastRelease(t)
+    end
+    return out
+end
+
 function UI:Toast(text, icon, rgb, seconds)
+    if ns.Tutorial and ns.Tutorial:HoldToast(text, icon, rgb, seconds) then return end
     if #toastActive >= MAX_TOASTS then ToastRelease(toastActive[1]) end
     local t = table.remove(toastPool) or NewToast()
     local c = rgb or C.gold
@@ -975,6 +988,7 @@ function UI:Toast(text, icon, rgb, seconds)
     t.icon:SetBorderColor(r, g, b, 0.6)
     t.text:SetText(text or "")
     t.text:SetTextColor(math.min(1, r * 0.5 + 0.5), math.min(1, g * 0.5 + 0.5), math.min(1, b * 0.5 + 0.5))
+    t.args = { text, icon, rgb, seconds }
     toastActive[#toastActive + 1] = t
     ToastLayout()
     t:SetAlpha(1)
@@ -2450,11 +2464,7 @@ function UI:BuildGarrison(container)
     sub.buttons = {}
     for i, st in ipairs({ { "garrison", "Garnison" }, { "personal", "Personnage" } }) do
         local b = NewToggle(sub, L[st[2]])
-        b:SetScript("OnClick", function()
-            UI.garrisonSub = st[1]
-            UI:LayoutGarrison()
-            UI:RefreshGarrison()
-        end)
+        b:SetScript("OnClick", function() UI:SetGarrisonSub(st[1]) end)
         b.id = st[1]
         sub.buttons[i] = b
     end
@@ -2521,6 +2531,13 @@ function UI:BuildGarrison(container)
         right.rows[i] = r
     end
     self:LayoutGarrison()
+end
+
+function UI:SetGarrisonSub(id)
+    self.garrisonSub = id
+    if not self.garrisonSubBar then return end
+    self:LayoutGarrison()
+    self:RefreshGarrison()
 end
 
 function UI:LayoutGarrison()
@@ -2974,7 +2991,7 @@ end
 function UI:BuildSoundPanel(f)
     local S = ns.Sound
     local p = Popup(f)
-    p:SetSize(232, 352)                              -- V8 : + sélecteur de langue ; 0.9 : + signal minimap
+    p:SetSize(232, 376)                              -- V8 : + sélecteur de langue ; 0.9 : + signal minimap, tutoriel
     p:SetFrameLevel(f:GetFrameLevel() + 80)
     p:SetPoint("TOPRIGHT", self.speaker, "BOTTOMRIGHT", 4, -6)
     p:EnableMouse(true)
@@ -3112,9 +3129,15 @@ function UI:BuildSoundPanel(f)
     sig:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.signal = sig
 
+    local tut = Button(p, 212, 20, L["Revoir le tutoriel"])
+    tut:GetFontString():SetFont(BFONT, 10, "")
+    tut:SetPoint("TOPLEFT", 10, -323)
+    tut:SetScript("OnClick", function() if ns.Tutorial then ns.Tutorial:Replay() end end)
+    p.tutorial = tut
+
     local lrl = Button(p, 212, 20, L["Recharger l'interface"], "accent")
     lrl:GetFontString():SetFont(BFONT, 10, "")
-    lrl:SetPoint("TOPLEFT", 10, -323)
+    lrl:SetPoint("TOPLEFT", 10, -347)
     lrl:SetScript("OnClick", function()
         if InCombatLockdown and InCombatLockdown() then return end
         UI:Confirm(L["Recharger l'interface pour changer de langue ?"], L["Recharger"], function() if ReloadUI then ReloadUI() end end)
@@ -5032,7 +5055,8 @@ function UI:IsShown()
     return self.frame ~= nil and self.frame:IsShown()
 end
 
-function UI:Show()
+-- auto : rouverte par l'addon (connexion), pas par le joueur
+function UI:Show(auto)
     local db = DB()
     if not db then return end
     if not self.frame then
@@ -5044,9 +5068,11 @@ function UI:Show()
         self.reopenAfterCombat = true
         db.settings.shown = true
         if ns.F.Print then ns.F:Print(L["La fenêtre s'ouvrira à la fin du combat."]) end
+        if ns.Tutorial and not auto then ns.Tutorial:OnPlayerOpen() end   -- noté, la visite attend aussi
         return
     end
     self.frame:Show()
+    if ns.Tutorial and not auto then ns.Tutorial:OnPlayerOpen() end
 end
 
 -- 0.9 : vraie fermeture (pas un masquage dû au combat) : repère du résumé, puis bouton minimap
@@ -5073,6 +5099,7 @@ function UI:Hide()
     -- 0.9 : fermée pendant qu'un combat la cachait (un repère déjà là = elle n'avait pas encore été ouverte : on le garde)
     if db and self.reopenAfterCombat and not self:IsShown() and not db.lastClose then self:WindowClosed() end
     self.reopenAfterCombat = false
+    if ns.Tutorial then ns.Tutorial.pending = nil end
     if self.frame then self.frame:Hide() end
     if db then db.settings.shown = false end
 end
@@ -5095,7 +5122,7 @@ if F and F.RegisterCallback then
         UI:Create()
         UI:ApplySkin()
         local db = DB()
-        if db and db.settings.shown then UI:Show() end
+        if db and db.settings.shown then UI:Show(true) end
         -- 0.9 : sauvegarde d'avant (aucun repère) et fenêtre fermée : le résumé part d'ici
         if db and not Shown() and not db.lastClose then ns.F:NoteWindowClosed() end
     end)

@@ -25,6 +25,7 @@ local function OnOff(v) return v and L["|cff66ff66activé|r"] or L["|cffff6666d�
 local HELP = {
     { "",              "ouvre ou ferme la fenêtre" },
     { "help",          "cette aide" },
+    { "tuto",          "revoit le tutoriel de la fenêtre" },
     { "stats",         "or gagné par source, boss tués, prestiges" },
     { "minimap",       "affiche ou cache le bouton de la minicarte" },
     { "combat",        "cache ou non la fenêtre en combat" },
@@ -204,6 +205,8 @@ SlashCmdList.FLYANDFORGE = function(msg)
 
     if cmd == "" then
         if ns.UI and ns.UI.Toggle then ns.UI:Toggle() else Print(L["fenêtre indisponible."]) end
+    elseif cmd == "tuto" or cmd == "tutoriel" or cmd == "tutorial" then
+        if ns.Tutorial then ns.Tutorial:Replay() end
     elseif cmd == "stats" then
         ShowStats(db)
     elseif cmd == "minimap" then

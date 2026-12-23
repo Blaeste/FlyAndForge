@@ -90,6 +90,12 @@ local function Install(m, measure, SW, SH)
     end
     function m:GetWidth() if self == UIParent then return SW end if self._sw and not self._all then local n = #self._points; if n < 2 then return self._w end end local r = rect(self) return r[3] - r[1] end
     function m:GetHeight() if self == UIParent then return SH end if self._sh and not self._all and #self._points < 2 then return self._h end local r = rect(self) return r[4] - r[2] end
+    -- comme le jeu : y vers le haut, nil si le cadre n'a pas de place
+    function m:GetLeft() local r = rect(self) return not r[5] and r[1] or nil end
+    function m:GetRight() local r = rect(self) return not r[5] and r[3] or nil end
+    function m:GetTop() local r = rect(self) return not r[5] and SH - r[2] or nil end
+    function m:GetBottom() local r = rect(self) return not r[5] and SH - r[4] or nil end
+    function m:GetEffectiveScale() return 1 end
     function m:SetScrollChild(c) self._child = c; c:SetPoint("TOPLEFT", self, "TOPLEFT") ; c._parent = self end
     function m:GetVerticalScrollRange() return self._child and math.max(0, self._child:GetHeight() - self:GetHeight()) or 0 end
     return rect

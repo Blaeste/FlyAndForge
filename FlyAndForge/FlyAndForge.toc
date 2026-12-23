@@ -23,4 +23,5 @@ UI.lua
 Panels.lua
 Sound.lua
 Minimap.lua
+Tutorial.lua
 Slash.lua
