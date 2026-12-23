@@ -234,6 +234,19 @@ test("MiniDock : icône intacte, la lueur n'est pas une texture du bouton, suit 
     eq(#{ b:GetRegions() }, 2, "textures du bouton : icône et anneau")
     b.SetPoint, b.ClearAllPoints, b.SetParent = function() end, function() end, function() end   -- comme MiniDock
     db.gold = gps() * 3600 * 200; check(); eq(lit(), true); MM:Update(); noErrors()
+    -- forme : halo rond sur la minimap, contour carré quand l'icône remplit le bouton (tuile MiniDock)
+    local function shape(size, icon)
+        b:SetSize(size, size); b.icon:SetSize(icon, icon)
+        b.signal:Hide(); MM:RefreshSignal()
+        eq(lit(), true, "lueur allumée")
+        return b.signal.edge:IsShown(), b.signal.halo[1]:IsShown() and b.signal.halo[2]:IsShown()
+    end
+    local oldSize, oldIcon = b:GetWidth(), b.icon:GetWidth()
+    local edge, halo = shape(36, 36)
+    eq(edge, true); eq(halo, false)
+    edge, halo = shape(31, 21)
+    eq(edge, false); eq(halo, true)
+    b:SetSize(oldSize, oldSize); b.icon:SetSize(oldIcon, oldIcon)
 end)
 
 ---------------------------------------------------------------------------

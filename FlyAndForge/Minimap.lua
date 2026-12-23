@@ -36,6 +36,19 @@ local function IsNew(item)
     return item.kind == "buy" and item.gold >= 2 * s       -- achat déjà vu : de nouveau signalé quand l'or a doublé
 end
 
+-- forme de la lueur selon l'aspect actuel du bouton : une icône qui remplit le bouton = tuile carrée (MiniDock)
+local function ShapeSignal(b)
+    local signal, w = b.signal, b:GetWidth()
+    local square = b.icon:GetWidth() > 0.75 * w
+    signal:SetFrameLevel(math.max(0, b:GetFrameLevel() + (square and 1 or -1)))
+    signal.edge:SetSize(w * 1.83, w * 1.83)
+    signal.edge:SetShown(square)
+    for _, t in ipairs(signal.halo) do
+        t:SetSize(w * 2.4, w * 2.4)
+        t:SetShown(not square)
+    end
+end
+
 function MM:RefreshSignal()
     local b, db = self.button, DB()
     if not b or not db or InCombat() then return end
@@ -46,6 +59,7 @@ function MM:RefreshSignal()
             if IsNew(item) then on = true break end
         end
     end
+    if on then ShapeSignal(b) end
     b.signal:SetShown(on)
 end
 
@@ -149,15 +163,25 @@ function MM:Create()
 
     -- lueur « à faire » : cadre enfant sans souris, il suit donc le bouton partout (glissé, MiniDock) ; MiniDock
     -- masque les textures larges posées sur le bouton lui-même, pas celles d'un cadre enfant. Fixe : aucune animation.
+    -- Deux formes (ShapeSignal) : halo rond derrière le bouton de la minimap, contour carré sur une tuile de dock.
     local signal = CreateFrame("Frame", nil, b)
     signal:SetAllPoints(b)
     signal:EnableMouse(false)
-    local glow = signal:CreateTexture(nil, "OVERLAY")
-    glow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-    glow:SetAllPoints()
-    glow:SetBlendMode("ADD")
-    glow:SetDesaturated(true)
-    glow:SetVertexColor(1, 0.82, 0.25)
+    signal.halo = {}
+    for i = 1, 2 do                      -- deux couches : une seule est trop pâle sur un décor clair
+        local t = signal:CreateTexture(nil, "BACKGROUND")
+        t:SetTexture("Interface\\GLUES\\Models\\UI_Draenei\\GenericGlow64")
+        t:SetPoint("CENTER")
+        t:SetBlendMode("ADD")
+        t:SetVertexColor(1, 0.82, 0.25)
+        signal.halo[i] = t
+    end
+    local edge = signal:CreateTexture(nil, "OVERLAY")
+    edge:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    edge:SetPoint("CENTER")
+    edge:SetBlendMode("ADD")
+    edge:SetVertexColor(1, 0.82, 0.25)
+    signal.edge = edge
     signal:Hide()
     b.signal = signal
 
